@@ -1,5 +1,6 @@
 package dev.sukihoshino.piliplus.miuix.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -18,16 +19,21 @@ import dev.sukihoshino.piliplus.miuix.ui.screen.HomeScreen
 import dev.sukihoshino.piliplus.miuix.ui.screen.PlaceholderScreen
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun PiliPlusApp() {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Home) }
     val scrollBehavior = MiuixScrollBehavior()
+    val backdrop = rememberLayerBackdrop(
+        backgroundColor = MiuixTheme.colorScheme.surface,
+    )
 
     val navigationItems = listOf(
         GlassNavigationItem(
@@ -59,8 +65,8 @@ fun PiliPlusApp() {
                 largeTitle = selectedTab.title,
                 subtitle = "PiliPlus · Miuix 原生迁移版",
                 scrollBehavior = scrollBehavior,
-                progressiveBlur = false,
-                backdrop = null,
+                progressiveBlur = true,
+                backdrop = backdrop,
             )
         },
         bottomBar = {
@@ -70,24 +76,26 @@ fun PiliPlusApp() {
                 onSelect = { index ->
                     selectedTab = AppTab.entries.getOrElse(index) { AppTab.Home }
                 },
-                backdrop = null,
+                backdrop = backdrop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = PiliPlusUiTokens.DockHorizontalPadding),
             )
         },
     ) { innerPadding ->
-        when (selectedTab) {
-            AppTab.Home -> HomeScreen(
-                modifier = Modifier.padding(innerPadding),
-                scrollBehavior = scrollBehavior,
-            )
-            else -> PlaceholderScreen(
-                title = selectedTab.title,
-                description = selectedTab.description,
-                modifier = Modifier.padding(innerPadding),
-                scrollBehavior = scrollBehavior,
-            )
+        Box(modifier = Modifier.layerBackdrop(backdrop)) {
+            when (selectedTab) {
+                AppTab.Home -> HomeScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    scrollBehavior = scrollBehavior,
+                )
+                else -> PlaceholderScreen(
+                    title = selectedTab.title,
+                    description = selectedTab.description,
+                    modifier = Modifier.padding(innerPadding),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         }
     }
 }
