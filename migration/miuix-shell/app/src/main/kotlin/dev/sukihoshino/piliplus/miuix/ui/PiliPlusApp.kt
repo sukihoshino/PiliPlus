@@ -23,7 +23,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassShadows
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -31,6 +33,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun PiliPlusApp() {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Home) }
     val scrollBehavior = MiuixScrollBehavior()
+
+    // Capture the page once and let both glass bars sample the same live backdrop.
     val backdrop = rememberLayerBackdrop(
         backgroundColor = MiuixTheme.colorScheme.surface,
     )
@@ -77,6 +81,10 @@ fun PiliPlusApp() {
                     selectedTab = AppTab.entries.getOrElse(index) { AppTab.Home }
                 },
                 backdrop = backdrop,
+                // Miuix owns the floating bottom inset and navigation-bar safe area.
+                defaultWindowInsetsPadding = true,
+                visible = true,
+                shadow = GlassShadows.Float,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = PiliPlusUiTokens.DockHorizontalPadding),

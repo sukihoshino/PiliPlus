@@ -10,7 +10,7 @@ The visual direction is informed by the Miuix implementation in SukiSU-Nova:
 - Miuix bottom navigation: https://github.com/SukiSU-Nova/SukiSU-Nova/blob/main/manager/app/src/main/java/com/sukisu/nova/ui/component/bottombar/BottomBarMiuix.kt
 - Miuix app cards: https://github.com/SukiSU-Nova/SukiSU-Nova/blob/main/manager/app/src/main/java/com/sukisu/nova/ui/component/miuix/AppCard.kt
 
-This project uses its own PiliPlus components and does not copy SukiSU-Nova business UI or implementation source.
+This project uses its own PiliPlus components and the public Miuix APIs; it does not copy SukiSU-Nova business UI or implementation source.
 
 ## Design rules
 
@@ -19,7 +19,9 @@ This project uses its own PiliPlus components and does not copy SukiSU-Nova busi
 - Prefer one prominent hero/status card followed by compact grouped cards.
 - Default card content padding is 16 dp; hero content uses 20 dp.
 - Use subtle surface-container changes to establish grouping instead of heavy borders.
-- Use Miuix Glass for the top app bar and bottom navigation where the device supports it; keep a normal surface fallback.
+- Use Miuix GlassTopAppBar with the page LayerBackdrop and progressive blur for the top chrome.
+- Use Miuix GlassNavigationBar as a floating glass capsule. Keep `defaultWindowInsetsPadding = true`: Miuix owns the bottom floating gap and navigation-bar safe area, as well as its animated sliding selection indicator.
+- Miuix Glass components provide runtime glass rendering and a surface-container fallback on devices where the runtime shader is unavailable.
 - Bottom navigation has four destinations: Home, Dynamic, Following, and Profile.
 - Keep UI, domain, and data concerns separate. Screens must not own network or persistence code.
 

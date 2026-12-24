@@ -8,7 +8,8 @@
 
 - Android 原生入口：Kotlin + Jetpack Compose。
 - UI 基础：Miuix UI 0.9.5-rc06。
-- 玻璃效果：Miuix Glass / Blur。
+- 玻璃效果：Miuix Glass / Blur，顶部渐进模糊栏与悬浮玻璃底栏共享页面 Backdrop。
+- 底栏：Miuix GlassNavigationBar，启用系统安全区与悬浮底边距，并使用库内置的弹簧滑动选中胶囊。
 - 页面结构：首页、动态、关注、我的。
 - 可复用组件：PiliPlusCard、PiliPlusSectionTitle、PiliPlusInfoRow。
 - 迁移层次预留：ui、domain、data。
@@ -36,7 +37,7 @@ Miuix 的 0.9.5-rc06 版本与 SukiSU-Nova 当前源码所使用的 Miuix 版本
 4. 等待 Gradle Sync 完成后，选择 app 配置运行到 Android 模拟器或设备。
 5. 命令行构建：在本目录运行 gradle :app:assembleDebug。
 
-首次构建需要从 Google Maven 和 Maven Central 下载依赖。
+首次构建需要从 Google Maven 和 Maven Central 下载依赖。GitHub Actions 会在迁移分支的每次相关更新后自动执行 APK 构建，并上传名为 `PiliPlus-Miuix-debug-apk` 的构建产物。
 
 ## 目录约定
 

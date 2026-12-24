@@ -16,5 +16,7 @@ object PiliPlusUiTokens {
     val HeroCornerRadius = 20.dp
     val CardContentPadding = 16.dp
     val HeroContentPadding = 20.dp
-    val DockHorizontalPadding = 24.dp
+
+    // The Miuix GlassNavigationBar adds its own floating bottom margin and system insets.
+    val DockHorizontalPadding = 28.dp
 }
