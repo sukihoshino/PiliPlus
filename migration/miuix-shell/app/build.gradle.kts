@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "dev.sukihoshino.piliplus.miuix"
     compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "dev.sukihoshino.piliplus.miuix"
@@ -32,6 +33,11 @@ kotlin {
 }
 
 dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
+    implementation("androidx.compose.material:material-icons-core")
+
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-glass-android:0.9.5-rc06")
 }

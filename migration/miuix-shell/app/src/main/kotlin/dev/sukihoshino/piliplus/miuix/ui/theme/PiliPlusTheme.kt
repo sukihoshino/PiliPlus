@@ -8,7 +8,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 
 @Composable
 fun PiliPlusTheme(content: @Composable () -> Unit) {
-    val controller = remember { ThemeController(ColorSchemeMode.System) }
+    val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
     MiuixTheme(
         controller = controller,
         content = content,

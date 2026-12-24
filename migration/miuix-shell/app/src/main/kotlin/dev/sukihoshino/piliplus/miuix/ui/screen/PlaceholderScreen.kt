@@ -1,38 +1,63 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
+import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusSectionTitle
+import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 
 @Composable
 fun PlaceholderScreen(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
+    scrollBehavior: ScrollBehavior,
 ) {
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = PiliPlusUiTokens.PageHorizontalPadding),
+        contentPadding = PaddingValues(vertical = PiliPlusUiTokens.PageVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(PiliPlusUiTokens.SectionSpacing),
     ) {
-        Text(
-            text = title,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(text = description)
-        BasicComponent(
-            title = "待迁移",
-            summary = "此页面目前只定义了入口。后续在 domain 和 data 层完成对应能力后，再接入真实状态与交互。",
-        )
+        item {
+            PiliPlusSectionTitle(
+                title = title,
+                subtitle = "PiliPlus · Miuix 原生迁移版",
+            )
+        }
+        item {
+            PiliPlusCard(modifier = Modifier.fillMaxSize()) {
+                Text(
+                    text = "这个页面已经预留入口",
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = description,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+        item {
+            PiliPlusCard(modifier = Modifier.fillMaxSize()) {
+                Text(
+                    text = "当前阶段",
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "先完成 Miuix 视觉规范、页面结构和导航；真实数据和操作逻辑会在后续迁移中接入。",
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
     }
 }

@@ -8,7 +8,7 @@ enum class AppTab(
     Home(
         title = "首页",
         label = "首页",
-        description = "推荐流、分区入口和首页内容将在此逐步迁移。",
+        description = "推荐内容、分区入口和播放记录的原生页面迁移入口。",
     ),
     Dynamic(
         title = "动态",
@@ -18,7 +18,7 @@ enum class AppTab(
     Following(
         title = "关注",
         label = "关注",
-        description = "关注列表、分组和关注内容的迁移入口。",
+        description = "关注列表、关注分组和 UP 主内容的迁移入口。",
     ),
     Profile(
         title = "我的",
