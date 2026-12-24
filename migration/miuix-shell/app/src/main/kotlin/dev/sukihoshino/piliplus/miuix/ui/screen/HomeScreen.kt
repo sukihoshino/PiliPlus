@@ -27,14 +27,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusInfoRow
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusSectionTitle

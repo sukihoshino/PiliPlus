@@ -3,10 +3,12 @@ package dev.sukihoshino.piliplus.miuix.ui.screen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
@@ -25,6 +27,7 @@ fun PlaceholderScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
             .padding(horizontal = PiliPlusUiTokens.PageHorizontalPadding),
         contentPadding = PaddingValues(vertical = PiliPlusUiTokens.PageVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(PiliPlusUiTokens.SectionSpacing),
@@ -36,7 +39,7 @@ fun PlaceholderScreen(
             )
         }
         item {
-            PiliPlusCard(modifier = Modifier.fillMaxSize()) {
+            PiliPlusCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "这个页面已经预留入口",
                     color = MiuixTheme.colorScheme.onSurface,
@@ -48,7 +51,7 @@ fun PlaceholderScreen(
             }
         }
         item {
-            PiliPlusCard(modifier = Modifier.fillMaxSize()) {
+            PiliPlusCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "当前阶段",
                     color = MiuixTheme.colorScheme.onSurface,

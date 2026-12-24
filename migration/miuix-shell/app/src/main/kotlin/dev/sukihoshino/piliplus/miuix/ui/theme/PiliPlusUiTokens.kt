@@ -12,8 +12,8 @@ object PiliPlusUiTokens {
     val PageVerticalPadding = 12.dp
     val SectionSpacing = 12.dp
     val CardSpacing = 10.dp
-    val CardCornerRadius = 20.dp
-    val HeroCornerRadius = 24.dp
+    val CardCornerRadius = 16.dp
+    val HeroCornerRadius = 20.dp
     val CardContentPadding = 16.dp
     val HeroContentPadding = 20.dp
     val DockHorizontalPadding = 24.dp
