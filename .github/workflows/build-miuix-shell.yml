@@ -40,6 +40,38 @@ jobs:
         run: |
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
 
+      - name: Prepare persistent release signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" && -z "$ANDROID_KEYSTORE_PASSWORD" && -z "$ANDROID_KEY_ALIAS" && -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::warning::Persistent signing secrets are not configured. This run will use the temporary CI debug key; its APK cannot be relied on for in-place upgrades."
+            echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Mode: temporary CI debug signing (upgrade compatibility is not guaranteed)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required repository secret: $name"
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/piliplus-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode: persistent private release keystore" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -47,6 +79,10 @@ jobs:
 
       - name: Assemble optimized release APK
         working-directory: migration/miuix-shell
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon --stacktrace :app:assembleRelease
 
       - name: Report APK size
