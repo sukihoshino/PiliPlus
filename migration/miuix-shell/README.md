@@ -37,8 +37,9 @@
 
 - CI 产物使用 Release variant，而不是未裁剪的 Debug APK。
 - Release 启用 R8（proguard-android-optimize.txt）和资源压缩，移除未使用的 Compose、Material Icons、Miuix 与 Material 3 字节码和资源。
-- CI 优先从 GitHub Actions Secrets 读取固定的私有 release keystore；配置后每次构建使用同一签名，支持覆盖升级。
-- 首次配置 Secrets 前仍保留临时 Debug 签名兜底，并在 Actions 摘要中明确标记；该兜底 APK 不保证可覆盖安装。
+- CI 从 GitHub Actions Secrets 读取固定的私有 release keystore；配置后每次正式分支推送和手动构建都使用同一签名，支持覆盖升级。
+- **正式分支推送和手动构建在未配置完整签名 Secrets 时会直接失败**，避免误发临时签名 APK。
+- 只有 Pull Request 预览构建在 Secrets 不可用时才允许临时 Debug 签名，并在 Actions 摘要中标记；这种预览 APK 不应安装为日常更新包。
 - **首次从旧 Debug 签名包切换到新的私有 release 签名时，需要先卸载旧包一次。** 从固定签名 APK 开始，后续升级才可以直接覆盖安装。
 - 当前保留依赖支持的 ABI，不为节省少量 native 库体积而牺牲设备兼容性。
 
@@ -56,7 +57,7 @@ keytool -genkeypair -v -keystore piliplus-release.jks -alias piliplus-release -k
 base64 -w 0 piliplus-release.jks
 ```
 
-然后打开 GitHub 仓库 **Settings → Secrets and variables → Actions**，添加以下 4 个 Repository secrets：
+然后打开 GitHub 仓库 **Settings → Secrets and variables → Actions → New repository secret**，逐个添加以下 4 个 Repository secrets：
 
 | Secret 名称 | 内容 |
 | --- | --- |
@@ -65,7 +66,7 @@ base64 -w 0 piliplus-release.jks
 | `ANDROID_KEY_ALIAS` | 本示例为 `piliplus-release` |
 | `ANDROID_KEY_PASSWORD` | 生成密钥时设置的 key 密码 |
 
-后续 GitHub Actions 会自动解码密钥库、校验别名并使用固定签名。请把原始 `.jks` 文件和密码保存在安全位置；丢失密钥将导致已安装应用无法通过常规覆盖安装升级。
+后续 GitHub Actions 会自动解码密钥库、校验别名并使用固定签名；构建摘要会显示证书 SHA-256 指纹，方便确认不同构建使用的是同一证书。配置前，正式分支推送/手动构建会明确报错；PR 预览构建仍可用临时签名完成编译检查。请把原始 `.jks` 文件和密码保存在安全位置，并保留离线备份；丢失密钥将导致已安装应用无法通过常规覆盖安装升级。
 
 ## 打开和运行
 
