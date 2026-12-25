@@ -43,16 +43,22 @@ jobs:
       - name: Prepare persistent release signing key
         shell: bash
         env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [[ -z "$ANDROID_KEYSTORE_BASE64" && -z "$ANDROID_KEYSTORE_PASSWORD" && -z "$ANDROID_KEY_ALIAS" && -z "$ANDROID_KEY_PASSWORD" ]]; then
-            echo "::warning::Persistent signing secrets are not configured. This run will use the temporary CI debug key; its APK cannot be relied on for in-place upgrades."
-            echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
-            echo "- Mode: temporary CI debug signing (upgrade compatibility is not guaranteed)" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              echo "::warning::Persistent signing secrets are unavailable. This PR preview uses a temporary CI debug key and cannot be used as an upgrade package."
+              echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
+              echo "- Mode: temporary PR preview signing (not upgrade-compatible)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            echo "::error::Persistent signing is required for push and manual builds. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in GitHub Actions repository secrets."
+            exit 1
           fi
 
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -69,8 +75,10 @@ jobs:
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
 
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')
           echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
           echo "- Mode: persistent private release keystore" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Certificate SHA-256: `$CERT_SHA256`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
