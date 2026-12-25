@@ -7,6 +7,7 @@
 ## 当前范围
 
 - Android 原生入口：Kotlin + Jetpack Compose。
+- 最低系统版本：Android 15（API 35）；不支持 Android 14 及更早版本。
 - UI 基础：Miuix UI 0.9.5-rc06。
 - 玻璃效果：Miuix Glass / Blur，顶部渐进模糊栏与悬浮玻璃底栏共享页面 Backdrop。
 - 底栏：Miuix GlassNavigationBar，启用系统安全区与悬浮底边距，并使用库内置的弹簧滑动选中胶囊。
@@ -19,6 +20,7 @@
 
 | 项目 | 版本 |
 | --- | --- |
+| 最低支持系统 | Android 15（API 35） |
 | Android Gradle Plugin | 9.5.3 |
 | Kotlin Compose Compiler | 2.5.0 |
 | Gradle | 9.9.3 |
@@ -34,7 +36,7 @@ Miuix 的 0.9.5-rc06 版本与 SukiSU-Nova 当前源码所使用的 Miuix 版本
 1. 安装 JDK 21、Android SDK Platform 37.2 和 Android Studio。
 2. 确保本机使用 Gradle 9.9.3。
 3. 在 Android Studio 中单独打开 migration/miuix-shell，不要把它作为根目录 Flutter 工程的子模块导入。
-4. 等待 Gradle Sync 完成后，选择 app 配置运行到 Android 模拟器或设备。
+4. 等待 Gradle Sync 完成后，选择 app 配置运行到 Android 15（API 35）或更高版本的模拟器或设备。
 5. 命令行构建：在本目录运行 gradle :app:assembleDebug。
 
 首次构建需要从 Google Maven 和 Maven Central 下载依赖。GitHub Actions 会在迁移分支的每次相关更新后自动执行 APK 构建，并上传名为 `PiliPlus-Miuix-debug-apk` 的构建产物。构建工作流位于 `.github/workflows/build-miuix-shell.yml`。
