@@ -37,7 +37,7 @@ Miuix 的 0.9.5-rc06 版本与 SukiSU-Nova 当前源码所使用的 Miuix 版本
 4. 等待 Gradle Sync 完成后，选择 app 配置运行到 Android 模拟器或设备。
 5. 命令行构建：在本目录运行 gradle :app:assembleDebug。
 
-首次构建需要从 Google Maven 和 Maven Central 下载依赖。GitHub Actions 会在迁移分支的每次相关更新后自动执行 APK 构建，并上传名为 `PiliPlus-Miuix-debug-apk` 的构建产物。
+首次构建需要从 Google Maven 和 Maven Central 下载依赖。GitHub Actions 会在迁移分支的每次相关更新后自动执行 APK 构建，并上传名为 `PiliPlus-Miuix-debug-apk` 的构建产物。构建工作流位于 `.github/workflows/miuix-shell-apk.yml`。
 
 ## 目录约定
 
