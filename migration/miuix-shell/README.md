@@ -29,6 +29,13 @@
 | Android compileSdk / targetSdk | 37.2 / 37 |
 | Miuix UI / Glass / Blur | 0.9.5-rc06 |
 
+## APK 体积优化
+
+- CI 产物使用 Release variant，而不是未裁剪的 Debug APK。
+- Release 启用 R8（proguard-android-optimize.txt）和资源压缩，移除未使用的 Compose、Material Icons、Miuix 字节码与资源。
+- CI 产物为便于侧载测试，临时使用 Android debug 签名。正式发布前必须替换为私有 release keystore；debug 签名 APK 不适合作为长期升级签名。
+- 当前保留依赖支持的 ABI，不为节省很少的 native 库体积而牺牲设备兼容性。
+
 Miuix 的 0.9.5-rc06 版本与 SukiSU-Nova 当前源码所使用的 Miuix 版本保持一致。Miuix API 仍可能变化，升级时应先检查官方 release notes。
 
 ## 打开和运行
@@ -37,9 +44,9 @@ Miuix 的 0.9.5-rc06 版本与 SukiSU-Nova 当前源码所使用的 Miuix 版本
 2. 确保本机使用 Gradle 9.9.3。
 3. 在 Android Studio 中单独打开 migration/miuix-shell，不要把它作为根目录 Flutter 工程的子模块导入。
 4. 等待 Gradle Sync 完成后，选择 app 配置运行到 Android 15（API 35）或更高版本的模拟器或设备。
-5. 命令行构建：在本目录运行 gradle :app:assembleDebug。
+5. 优化构建命令：在本目录运行 gradle :app:assembleRelease。
 
-首次构建需要从 Google Maven 和 Maven Central 下载依赖。GitHub Actions 会在迁移分支的每次相关更新后自动执行 APK 构建，并上传名为 `PiliPlus-Miuix-debug-apk` 的构建产物。构建工作流位于 `.github/workflows/build-miuix-shell.yml`。
+首次构建需要从 Google Maven 和 Maven Central 下载依赖。GitHub Actions 会在迁移分支的每次相关更新后自动构建 Release APK，并上传名为 PiliPlus-Miuix-optimized-apk 的构建产物。构建工作流位于 .github/workflows/build-miuix-shell.yml。
 
 ## 目录约定
 
@@ -48,6 +55,7 @@ Miuix 的 0.9.5-rc06 版本与 SukiSU-Nova 当前源码所使用的 Miuix 版本
 - app/src/main/kotlin/.../ui/components：PiliPlus 的 Miuix 可复用组件。
 - app/src/main/kotlin/.../domain：业务模型、用例和仓库接口预留。
 - app/src/main/kotlin/.../data：网络、本地存储等实现预留。
+- app/proguard-rules.pro：经过验证后追加的最小 R8 keep 规则。
 - UI_STYLE_GUIDE.md：后续新页面需要遵守的视觉与间距约定。
 
 ## 迁移顺序建议
