@@ -1,14 +1,14 @@
 package dev.sukihoshino.piliplus.miuix.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -29,21 +29,50 @@ fun PiliPlusTheme(
 ) {
     val context = LocalContext.current
     val darkTheme = isSystemInDarkTheme()
-    val materialColors = if (darkTheme) {
+    val systemMaterialColors = if (darkTheme) {
         dynamicDarkColorScheme(context)
     } else {
         dynamicLightColorScheme(context)
     }
 
-    // Material components are also used for dialogs and native preference controls
-    // inside the Miuix page, so keep a Material color provider around both shells.
-    MaterialTheme(colorScheme = materialColors, shapes = Android17ExpressiveShapes) {
-        when (uiMode) {
-            AppUiMode.Miuix -> {
-                val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
-                MiuixTheme(controller = controller, content = content)
+    when (uiMode) {
+        AppUiMode.Miuix -> {
+            val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
+            MiuixTheme(controller = controller) {
+                // Miuix owns the palette in this mode. Native preference rows,
+                // dialogs and buttons still use Material3 components, so map
+                // their color roles to Miuix to keep dark-mode text readable.
+                val miuix = MiuixTheme.colorScheme
+                val alignedMaterialColors = systemMaterialColors.copy(
+                    primary = miuix.primary,
+                    onPrimary = miuix.onPrimaryContainer,
+                    primaryContainer = miuix.primaryContainer,
+                    onPrimaryContainer = miuix.onPrimaryContainer,
+                    secondaryContainer = miuix.secondaryContainerVariant,
+                    onSecondaryContainer = miuix.onSecondaryContainer,
+                    background = miuix.surface,
+                    onBackground = miuix.onBackground,
+                    surface = miuix.surface,
+                    onSurface = miuix.onSurface,
+                    surfaceVariant = miuix.surfaceContainerHigh,
+                    onSurfaceVariant = miuix.onSurfaceVariantSummary,
+                    surfaceContainer = miuix.surfaceContainer,
+                    surfaceContainerHigh = miuix.surfaceContainerHigh,
+                    outline = miuix.outline,
+                )
+                MaterialTheme(
+                    colorScheme = alignedMaterialColors,
+                    shapes = Android17ExpressiveShapes,
+                    content = content,
+                )
             }
-            AppUiMode.Material -> content()
+        }
+        AppUiMode.Material -> {
+            MaterialTheme(
+                colorScheme = systemMaterialColors,
+                shapes = Android17ExpressiveShapes,
+                content = content,
+            )
         }
     }
 }

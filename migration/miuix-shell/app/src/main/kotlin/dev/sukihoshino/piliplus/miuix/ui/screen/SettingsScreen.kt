@@ -375,9 +375,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            item {
-                UiModeSelector(uiMode = uiMode, onUiModeChange = onUiModeChange, style = uiMode)
-            }
             item { SettingsMigrationNotice(uiMode) }
             items(SettingCategory.entries.toList(), key = { it.name }) { category ->
                 SettingsCategoryCard(category, uiMode) {
