@@ -3,6 +3,24 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val releaseKeystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val hasPersistentReleaseSigning = !releaseKeystorePath.isNullOrBlank()
+
+if (hasPersistentReleaseSigning) {
+    require(!releaseKeystorePassword.isNullOrBlank()) {
+        "ANDROID_KEYSTORE_PASSWORD is required when ANDROID_KEYSTORE_PATH is set."
+    }
+    require(!releaseKeyAlias.isNullOrBlank()) {
+        "ANDROID_KEY_ALIAS is required when ANDROID_KEYSTORE_PATH is set."
+    }
+    require(!releaseKeyPassword.isNullOrBlank()) {
+        "ANDROID_KEY_PASSWORD is required when ANDROID_KEYSTORE_PATH is set."
+    }
+}
+
 android {
     namespace = "dev.sukihoshino.piliplus.miuix"
     compileSdk {
@@ -21,6 +39,17 @@ android {
         versionName = "0.2.0"
     }
 
+    signingConfigs {
+        if (hasPersistentReleaseSigning) {
+            create("persistentRelease") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             // R8 strips unused Compose, Material Icons and Miuix code.
@@ -31,8 +60,13 @@ android {
                 "proguard-rules.pro",
             )
 
-            // CI-only signing: replace with a private keystore before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Use the same private keystore on every CI run once repository secrets are set.
+            // Until then, keep CI builds available with the temporary debug key.
+            signingConfig = if (hasPersistentReleaseSigning) {
+                signingConfigs.getByName("persistentRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
