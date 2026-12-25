@@ -14,7 +14,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.sukihoshino.piliplus.miuix"
-        minSdk = 24
+        // Android 15 (API 35) is the minimum supported OS.
+        minSdk = 35
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
