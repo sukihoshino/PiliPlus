@@ -3,10 +3,12 @@ package dev.sukihoshino.piliplus.miuix.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -63,8 +65,15 @@ fun PiliPlusTheme(
                 MaterialTheme(
                     colorScheme = alignedMaterialColors,
                     shapes = Android17ExpressiveShapes,
-                    content = content,
-                )
+                ) {
+                    // Material3 Text defaults to black when no Surface provides a
+                    // content color. The Miuix glass pages are backdrop-based, so
+                    // explicitly provide the active Miuix foreground color.
+                    CompositionLocalProvider(
+                        LocalContentColor provides miuix.onSurface,
+                        content = content,
+                    )
+                }
             }
         }
         AppUiMode.Material -> {
