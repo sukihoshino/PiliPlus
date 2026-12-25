@@ -1,4 +1,4 @@
-name: Build PiliPlus Miuix Shell APK
+name: Build PiliPlus Miuix Optimized APK
 
 on:
   push:
@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  build-debug-apk:
-    name: Build debug APK
+  build-release-apk:
+    name: Build optimized release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -45,15 +45,31 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
-      - name: Assemble debug APK
+      - name: Assemble optimized release APK
         working-directory: migration/miuix-shell
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
 
-      - name: Upload debug APK
+      - name: Report APK size
+        id: apk-size
+        working-directory: migration/miuix-shell
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          BYTES=$(stat -c '%s' "$APK")
+          MIB=$(awk -v n="$BYTES" 'BEGIN { printf "%.2f", n / 1048576 }')
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "mib=$MIB" >> "$GITHUB_OUTPUT"
+          echo "### Optimized APK size" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: `app-release.apk`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Size: **$MIB MiB ($BYTES bytes)**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Minimum Android version: **Android 15 (API 35)**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload optimized APK
         uses: actions/upload-artifact@v4
         with:
-          name: PiliPlus-Miuix-debug-apk
-          path: migration/miuix-shell/app/build/outputs/apk/debug/*.apk
+          name: PiliPlus-Miuix-optimized-apk
+          path: migration/miuix-shell/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
