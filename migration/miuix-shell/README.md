@@ -37,8 +37,35 @@
 
 - CI 产物使用 Release variant，而不是未裁剪的 Debug APK。
 - Release 启用 R8（proguard-android-optimize.txt）和资源压缩，移除未使用的 Compose、Material Icons、Miuix 与 Material 3 字节码和资源。
-- CI 产物为便于侧载测试，临时使用 Android debug 签名。正式发布前必须替换为私有 release keystore；debug 签名 APK 不适合作为长期升级签名。
+- CI 优先从 GitHub Actions Secrets 读取固定的私有 release keystore；配置后每次构建使用同一签名，支持覆盖升级。
+- 首次配置 Secrets 前仍保留临时 Debug 签名兜底，并在 Actions 摘要中明确标记；该兜底 APK 不保证可覆盖安装。
+- **首次从旧 Debug 签名包切换到新的私有 release 签名时，需要先卸载旧包一次。** 从固定签名 APK 开始，后续升级才可以直接覆盖安装。
 - 当前保留依赖支持的 ABI，不为节省少量 native 库体积而牺牲设备兼容性。
+
+### 配置固定签名
+
+在本机安装 JDK 21 后生成一次专用密钥库，并妥善备份 `piliplus-release.jks`。不要把密钥库或密码提交到 Git：
+
+```bash
+keytool -genkeypair -v -keystore piliplus-release.jks -alias piliplus-release -keyalg RSA -keysize 3072 -validity 10000
+```
+
+将密钥库转换成单行 Base64（Linux）：
+
+```bash
+base64 -w 0 piliplus-release.jks
+```
+
+然后打开 GitHub 仓库 **Settings → Secrets and variables → Actions**，添加以下 4 个 Repository secrets：
+
+| Secret 名称 | 内容 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | 上一步生成的完整 Base64 字符串 |
+| `ANDROID_KEYSTORE_PASSWORD` | 生成密钥库时设置的 keystore 密码 |
+| `ANDROID_KEY_ALIAS` | 本示例为 `piliplus-release` |
+| `ANDROID_KEY_PASSWORD` | 生成密钥时设置的 key 密码 |
+
+后续 GitHub Actions 会自动解码密钥库、校验别名并使用固定签名。请把原始 `.jks` 文件和密码保存在安全位置；丢失密钥将导致已安装应用无法通过常规覆盖安装升级。
 
 ## 打开和运行
 
