@@ -21,6 +21,21 @@ android {
         versionName = "0.1.0"
     }
 
+    buildTypes {
+        release {
+            // R8 strips unused Compose, Material Icons and Miuix code.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+
+            // CI-only signing: replace with a private keystore before publishing.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
