@@ -35,6 +35,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
+import dev.sukihoshino.piliplus.miuix.ui.components.HyperOsGlassCard
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusInfoRow
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusSectionTitle
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
@@ -122,14 +123,10 @@ fun HomeScreen(
 
 @Composable
 private fun WelcomeCard() {
-    PiliPlusCard(
+    HyperOsGlassCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PiliPlusUiTokens.HeroContentPadding,
-        cornerRadius = PiliPlusUiTokens.HeroCornerRadius,
-        colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.secondaryContainerVariant,
-            contentColor = MiuixTheme.colorScheme.onSecondaryContainer,
-        ),
+        cornerRadius = 30.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -188,7 +185,7 @@ private fun SearchEntryCard() {
     PiliPlusCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainerHigh,
+            color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
             contentColor = MiuixTheme.colorScheme.onSurface,
         ),
     ) {
@@ -230,7 +227,7 @@ private fun QuickEntryCard(
         modifier = modifier,
         contentPadding = 12.dp,
         colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainer,
+            color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
             contentColor = MiuixTheme.colorScheme.onSurface,
         ),
     ) {
@@ -302,9 +299,10 @@ private fun ContinueWatchingCard() {
 
 @Composable
 private fun MigrationModulesCard() {
-    PiliPlusCard(
+    HyperOsGlassCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = 12.dp,
+        cornerRadius = 24.dp,
     ) {
         val rows = listOf(
             Triple(Icons.Rounded.PlayArrow, "视频与播放器", "播放、解码、弹幕和字幕"),

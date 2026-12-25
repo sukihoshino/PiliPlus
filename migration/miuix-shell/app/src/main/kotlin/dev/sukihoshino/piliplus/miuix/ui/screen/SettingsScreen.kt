@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
+import dev.sukihoshino.piliplus.miuix.ui.components.HyperOsGlassCard
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private sealed interface SettingEntry {
     val title: String
@@ -430,26 +432,34 @@ private fun UiModeSelector(
         ) {
             Text("页面风格", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "切换应用原生页面的组件风格，选择会自动保存。",
+                when (uiMode) {
+                    AppUiMode.Miuix -> "miuix：小米 HyperOS 4 柔光玻璃与灵动光影。"
+                    AppUiMode.Material -> "material：原生 Android 17 的 Material 3 Expressive。"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (uiMode == AppUiMode.Miuix) {
-                    FilledTonalButton(onClick = { onUiModeChange(AppUiMode.Miuix) }, modifier = Modifier.weight(1f)) {
-                        Text("miuix")
-                    }
-                } else {
+            if (uiMode == AppUiMode.Miuix) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HyperOsModeButton(
+                        label = "miuix",
+                        selected = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onUiModeChange(AppUiMode.Miuix) },
+                    )
+                    HyperOsModeButton(
+                        label = "material",
+                        selected = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onUiModeChange(AppUiMode.Material) },
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { onUiModeChange(AppUiMode.Miuix) }, modifier = Modifier.weight(1f)) {
                         Text("miuix")
                     }
-                }
-                if (uiMode == AppUiMode.Material) {
                     FilledTonalButton(onClick = { onUiModeChange(AppUiMode.Material) }, modifier = Modifier.weight(1f)) {
-                        Text("material")
-                    }
-                } else {
-                    OutlinedButton(onClick = { onUiModeChange(AppUiMode.Material) }, modifier = Modifier.weight(1f)) {
                         Text("material")
                     }
                 }
@@ -459,18 +469,62 @@ private fun UiModeSelector(
 }
 
 @Composable
-private fun SettingsMigrationNotice(uiMode: AppUiMode) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        shape = RoundedCornerShape(16.dp),
+private fun HyperOsModeButton(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val tint = if (selected) {
+        MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
+    } else {
+        MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(tint)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "说明：当前已迁移设置分类、选项展示与本地保存。依赖原版 Bilibili API、账号、播放器或网络服务的选项，需等对应原生功能迁移后才会真正生效。",
-            modifier = Modifier.padding(14.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) MiuixTheme.colorScheme.onPrimaryContainer else MiuixTheme.colorScheme.onSurface,
         )
+    }
+}
+
+@Composable
+private fun SettingsMigrationNotice(uiMode: AppUiMode) {
+    val notice = "说明：当前已迁移设置分类、选项展示与本地保存。依赖原版 Bilibili API、账号、播放器或网络服务的选项，需等对应原生功能迁移后才会真正生效。"
+    if (uiMode == AppUiMode.Miuix) {
+        HyperOsGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = 14.dp,
+            cornerRadius = 20.dp,
+        ) {
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+    } else {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            shape = RoundedCornerShape(24.dp),
+        ) {
+            Text(
+                notice,
+                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
     }
 }
 
@@ -510,15 +564,16 @@ private fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (uiMode == AppUiMode.Miuix) {
-        PiliPlusCard(
+        HyperOsGlassCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = 0.dp,
+            cornerRadius = 24.dp,
             content = content,
         )
     } else {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             content = content,
         )

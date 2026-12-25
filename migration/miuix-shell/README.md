@@ -8,10 +8,10 @@
 
 - Android 原生入口：Kotlin + Jetpack Compose。
 - 最低系统版本：Android 15（API 35）；不支持 Android 14 及更早版本。
-- 双页面风格：Miuix 和 Material 3；在「我的 → 设置 → 页面风格」中通过 `miuix` / `material` 两个按钮切换，选择会持久化。
-- Miuix UI：Miuix UI 0.9.5-rc06。
-- Miuix 玻璃效果：顶部渐进模糊栏与悬浮玻璃底栏共享页面 Backdrop。
-- Material UI：Material 3 Scaffold、Material NavigationBar 与 Material 组件。
+- 双页面风格：`miuix` 对齐小米 HyperOS 4 的柔光玻璃、环境色融合、流动光影与悬浮框架；`material` 对齐原生 Android 17 的 Material 3 Expressive、动态取色、弹性动效和鲜明层级。
+- `miuix`：Miuix UI 0.9.5-rc06；柔光玻璃卡片使用自适应主题色、半透明叠层和细高光描边；顶部渐进模糊栏与悬浮玻璃底栏共享 Backdrop。
+- `material`：Material 3 Expressive 页面层级、Android 动态色、扩展圆角尺度和原生 NavigationBar；通过 Android 17 的动态色与弹性组件动效建立系统感。
+- 两套视觉有独立容器、卡片、顶部栏和底栏，不再只是共用一组 Material 控件的换色主题。
 - 设置分类：隐私、推荐流、音视频、播放器、弹幕、评论、动态、外观、其它、WebDAV、关于。
 - 设置值：开关和选项会保存到本地 SharedPreferences。
 - 可复用组件：PiliPlusCard、PiliPlusSectionTitle、PiliPlusInfoRow。

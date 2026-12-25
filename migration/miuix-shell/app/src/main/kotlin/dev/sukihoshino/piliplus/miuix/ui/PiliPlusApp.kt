@@ -137,7 +137,7 @@ private fun MiuixPiliPlusShell(
             GlassTopAppBar(
                 title = pageTitle,
                 largeTitle = pageTitle,
-                subtitle = "PiliPlus · 原生迁移版",
+                subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
                 scrollBehavior = scrollBehavior,
                 progressiveBlur = true,
                 backdrop = backdrop,
@@ -160,7 +160,21 @@ private fun MiuixPiliPlusShell(
             )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.layerBackdrop(backdrop)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            MiuixTheme.colorScheme.surface,
+                            MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
+                            MiuixTheme.colorScheme.secondaryContainerVariant.copy(alpha = 0.20f),
+                            MiuixTheme.colorScheme.surface,
+                        ),
+                    ),
+                )
+                .layerBackdrop(backdrop),
+        ) {
             when {
                 showSettings -> SettingsScreen(
                     uiMode = AppUiMode.Miuix,
@@ -269,7 +283,7 @@ private fun MaterialPiliPlusShell(
                 ) {
                     Text(pageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "PiliPlus · Material",
+                        "Android 17 · Material 3 Expressive",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -1,37 +1,44 @@
-# PiliPlus Miuix UI Guide
+# PiliPlus Native UI Style Guide
 
-This is the shared visual and layout guide for the native migration shell.
+Two explicit visual targets are maintained by the persistent page-style switch.
 
-## Reference
+## miuix — Xiaomi HyperOS 4
 
-The visual direction is informed by the Miuix implementation in SukiSU-Nova:
+Reference: Xiaomi's official HyperOS 4 design overview:
+- https://hyperos.mi.com/
+- https://www.mi.com/global/event/2026/hyperos-2026/
 
-- Home layout: https://github.com/SukiSU-Nova/SukiSU-Nova/blob/main/manager/app/src/main/java/com/sukisu/nova/ui/screen/home/HomeMiuix.kt
-- Miuix bottom navigation: https://github.com/SukiSU-Nova/SukiSU-Nova/blob/main/manager/app/src/main/java/com/sukisu/nova/ui/component/bottombar/BottomBarMiuix.kt
-- Miuix app cards: https://github.com/SukiSU-Nova/SukiSU-Nova/blob/main/manager/app/src/main/java/com/sukisu/nova/ui/component/miuix/AppCard.kt
+Design pillars:
+- Soft Light Glass: translucent layers with restrained highlights, adapting to light/dark theme and ambient palette.
+- Environment-aware color: use Miuix Monet/system tones rather than fixed brand colors.
+- Light and depth: subtle gradient illumination, soft shadows, and thin glass rims; avoid hard outlines.
+- Fluid interaction: tap and selection states should react immediately; transitions should remain lightweight.
+- Floating framework: the top glass app bar and bottom glass navigation dock share a page Backdrop.
+- Mobile hierarchy: content remains immersive, with concise section headings and grouped preference cards.
 
-This project uses its own PiliPlus components and the public Miuix APIs; it does not copy SukiSU-Nova business UI or implementation source.
+Implementation:
+- `HyperOsGlassCard` is the reusable soft-light surface for Miuix home and settings.
+- Miuix theme colors are the source of adaptive tints; do not hard-code Xiaomi brand colors.
+- Use the actual Miuix Glass components for backdrop blur and the dock rather than blurring text or content layers.
+- Keep content readable in both dark and light themes. Translucency is never a substitute for contrast.
 
-## Design rules
+## material — Native Android 17
 
-- Use a Miuix system/Monet palette. Avoid hard-coded brand colors unless a feature needs a semantic status color.
-- Use 12 dp horizontal page gutters and a 12 dp vertical rhythm between major sections.
-- Prefer one prominent hero/status card followed by compact grouped cards.
-- Default card content padding is 16 dp; hero content uses 20 dp.
-- Use subtle surface-container changes to establish grouping instead of heavy borders.
-- Use Miuix GlassTopAppBar with the page LayerBackdrop and progressive blur for the top chrome.
-- Use Miuix GlassNavigationBar as a floating glass capsule. Keep `defaultWindowInsetsPadding = true`: Miuix owns the bottom floating gap and navigation-bar safe area, as well as its animated sliding selection indicator.
-- Miuix Glass components provide runtime glass rendering and a surface-container fallback on devices where the runtime shader is unavailable.
-- Bottom navigation has four destinations: Home, Dynamic, Following, and Profile.
-- Keep UI, domain, and data concerns separate. Screens must not own network or persistence code.
+References:
+- https://developer.android.com/develop/ui/compose/designsystems/material3
+- https://blog.google/products-and-platforms/platforms/android/material-3-expressive-android-wearos-launch/
+- https://android-developers.googleblog.com/2026/06/Android-17.html
 
-## Shared components
+Design pillars:
+- Material 3 Expressive: dynamic color, expressive shape scale, high-clarity typography and semantic color roles.
+- Familiar native structure: Material top chrome, Material cards, and Material NavigationBar.
+- Responsive motion: rely on Material component interaction and spring-based transitions; keep motion purposeful.
+- System integration: support wallpaper-derived dynamic color and light/dark system appearance.
+- Adaptive layouts: preserve readable gutters and grouped content as screens widen.
 
-- PiliPlusCard: common card radius, padding, and Miuix color defaults.
-- PiliPlusSectionTitle: section heading and optional supporting text.
-- PiliPlusInfoRow: a compact icon/title/summary row for grouped card content.
-- PiliPlusUiTokens: shared page, card, hero, and dock spacing values.
+## Shared rules
 
-## Migration convention
-
-When adding a screen, first compose its structure from the shared components. Add feature-specific styling only when the Miuix system tokens cannot express the required state. Keep placeholder copy explicit until the relevant business feature is actually migrated.
+- Keep the two modes visibly distinct; do not simply recolor one widget tree.
+- Keep original PiliPlus setting categories and local persistence behavior.
+- Do not imply a setting has been functionally migrated if it only stores a local preference.
+- Prefer platform components and shared spacing tokens over custom drawing where possible.
