@@ -61,7 +61,7 @@ android {
             )
 
             // Use the same private keystore on every CI run once repository secrets are set.
-            // Until then, keep CI builds available with the temporary debug key.
+            // This fallback is for local and PR-preview builds only; the CI workflow blocks push/manual builds without private signing secrets.
             signingConfig = if (hasPersistentReleaseSigning) {
                 signingConfigs.getByName("persistentRelease")
             } else {
