@@ -57,6 +57,11 @@ keytool -genkeypair -v -keystore piliplus-release.jks -alias piliplus-release -k
 base64 -w 0 piliplus-release.jks
 ```
 
+Windows PowerShell 可用下面的命令复制 Base64 内容，再粘贴到 GitHub Secret：
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("piliplus-release.jks")) | Set-Clipboard
+```
+
 然后打开 GitHub 仓库 **Settings → Secrets and variables → Actions → New repository secret**，逐个添加以下 4 个 Repository secrets：
 
 | Secret 名称 | 内容 |
