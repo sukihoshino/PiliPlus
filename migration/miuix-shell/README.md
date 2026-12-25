@@ -81,7 +81,7 @@ Windows PowerShell 可用下面的命令复制 Base64 内容，再粘贴到 GitH
 4. 等待 Gradle Sync 完成后，选择 app 配置运行到 Android 15（API 35）或更高版本的模拟器或设备。
 5. 优化构建命令：在本目录运行 `gradle :app:assembleRelease`。
 
-GitHub Actions 会在迁移分支的每次相关更新后自动构建优化 Release APK，并上传名为 `PiliPlus-Miuix-optimized-apk` 的构建产物。构建工作流位于 `.github/workflows/build-miuix-shell.yml`。
+GitHub Actions 会在迁移分支的每次相关更新后自动构建优化 Release APK。未配置固定密钥时，产物会命名为 `PiliPlus-Miuix-debug-apk`；配置四项 Secrets 后，产物名为 `PiliPlus-Miuix-persistent-apk`。请只安装 persistent 产物作为日常更新版本。构建工作流位于 `.github/workflows/build-miuix-shell.yml`。
 
 ## 目录约定
 
