@@ -53,3 +53,14 @@ Design pillars:
 - The app shell handles the outer destination stack: settings → previously selected tab, or a non-home tab → home.
 - `SettingsScreen` provides a nested handler for its category detail route. Compose dispatches the innermost enabled handler first, so a side-edge gesture returns from a category to the settings list before leaving settings.
 - Keep the activity opted into Android's back-invoked callback via `android:enableOnBackInvokedCallback="true"`.
+
+
+## Predictive back transitions
+
+- Keep the root home destination unhandled so Android can render its system back-to-home animation.
+- Use `PredictiveBackHandler` for in-app destinations and collect every `BackEventCompat.progress` value; do not replace it with `BackHandler` when a progress-following animation is required.
+- On completion, seek the transition to its end and pop the route. On cancellation, animate progress back to zero in a `NonCancellable` context, then rethrow cancellation.
+- Miuix uses a softer HyperOS-style parallax slide: the active page follows the finger with restrained scale, rounded clipping, and a floating edge shadow while the parent page is progressively revealed.
+- Material uses a more pronounced native expressive reveal: the parent page grows from a smaller scale while the foreground page translates and scales down with a shorter, clearer easing profile.
+- Apply the same style-specific transition to nested Settings category pages; the settings list is the revealed parent layer.
+- The swipe direction is derived from `BackEventCompat.swipeEdge`, so both left-edge and right-edge navigation gestures move in the correct direction.
