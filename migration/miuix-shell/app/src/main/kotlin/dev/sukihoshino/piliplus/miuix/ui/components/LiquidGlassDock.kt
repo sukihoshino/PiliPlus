@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,7 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -61,8 +65,13 @@ import top.yukonga.miuix.kmp.material.EdgePeak
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.sensor.rememberDeviceTilt
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class LiquidGlassDockItem(
     val icon: ImageVector,
@@ -96,9 +105,22 @@ fun LiquidGlassDock(
     val capsule = CircleShape
     val selected = selectedIndex.coerceIn(0, items.lastIndex)
     val onSelectLatest by rememberUpdatedState(onSelect)
+    val dockInteraction = remember { MutableInteractionSource() }
+    val itemPressed by dockInteraction.collectIsPressedAsState()
 
     var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
+    var touchPosition by remember { mutableStateOf(Offset.Zero) }
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isDragging || itemPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+        label = "nova-dock-press-progress",
+    )
+    val dragStretch by animateFloatAsState(
+        targetValue = if (isDragging) 0.055f else 0f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 460f),
+        label = "nova-dock-drag-stretch",
+    )
 
     LaunchedEffect(selected, items.size) {
         if (!isDragging) dragPosition = selected.toFloat()
@@ -119,23 +141,33 @@ fun LiquidGlassDock(
         label = "nova-liquid-dock-lens-scale",
     )
 
-    val rimStroke = remember(isDark) {
+    val tilt by rememberDeviceTilt(smoothing = 0.18f)
+    val tiltAngle = if (abs(tilt.gravityX) + abs(tilt.gravityY) > 0.03f) {
+        atan2(tilt.gravityY, tilt.gravityX)
+    } else {
+        -1.5707963f
+    }
+    val lightX = (0.5f + cos(tiltAngle) * 0.58f).coerceIn(0.02f, 0.98f)
+    val lightY = (0.70f + sin(tiltAngle) * 0.66f).coerceIn(0.02f, 0.98f)
+    val oppositeX = (0.5f - cos(tiltAngle) * 0.52f).coerceIn(0.02f, 0.98f)
+    val oppositeY = (0.70f - sin(tiltAngle) * 0.58f).coerceIn(0.02f, 0.98f)
+    val rimStroke = remember(isDark, lightX, lightY, oppositeX, oppositeY) {
         EdgeStroke(
             width = 1.dp,
-            bevel = 2.2.dp,
-            color = Color.White.copy(alpha = if (isDark) 0.17f else 0.24f),
-            primary = EdgeLightSource(0.5f, -0.3f, -0.05f),
-            secondary = EdgeLightSource(0.5f, 0.8f, -0.5f, intensity = 0.42f),
+            bevel = 2.8.dp,
+            color = Color.White.copy(alpha = if (isDark) 0.20f else 0.27f),
+            primary = EdgeLightSource(lightX, lightY, -0.16f, intensity = 0.88f),
+            secondary = EdgeLightSource(oppositeX, oppositeY, -0.42f, intensity = 0.52f),
             peak = EdgePeak.Dual,
         )
     }
-    val lensStroke = remember(isDark) {
+    val lensStroke = remember(isDark, lightX, lightY, oppositeX, oppositeY) {
         EdgeStroke(
-            width = 1.15.dp,
-            bevel = 3.dp,
-            color = Color.White.copy(alpha = if (isDark) 0.22f else 0.28f),
-            primary = EdgeLightSource(0.5f, -0.3f, -0.05f, intensity = 0.72f),
-            secondary = EdgeLightSource(0.5f, 0.8f, -0.5f, intensity = 0.52f),
+            width = 1.25.dp,
+            bevel = 3.8.dp,
+            color = Color.White.copy(alpha = if (isDark) 0.25f else 0.32f),
+            primary = EdgeLightSource(lightX, lightY, -0.08f, intensity = 1.05f),
+            secondary = EdgeLightSource(oppositeX, oppositeY, -0.48f, intensity = 0.66f),
             peak = EdgePeak.Dual,
         )
     }
@@ -156,11 +188,13 @@ fun LiquidGlassDock(
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
                         isDragging = true
+                        touchPosition = position
                         dragPosition = (position.x / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
+                        touchPosition = change.position
                         val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
                         dragPosition = (dragPosition + logicalDelta / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
@@ -182,6 +216,12 @@ fun LiquidGlassDock(
         val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
         val activeIndex = indicatorPosition.roundToInt().coerceIn(0, items.lastIndex)
         val indicatorX = slotWidth * indicatorPosition + 4.dp
+        val horizontalInsetPx = with(density) { 4.dp.toPx() }
+        val lensWidthPx = (slotWidthPx - with(density) { 8.dp.toPx() }).coerceAtLeast(1f)
+        val localLensTouch = Offset(
+            x = (touchPosition.x - slotWidthPx * indicatorPosition - horizontalInsetPx).coerceIn(0f, lensWidthPx),
+            y = touchPosition.y.coerceIn(0f, with(density) { 56.dp.toPx() }),
+        )
 
         Box(
             modifier = Modifier
@@ -198,18 +238,32 @@ fun LiquidGlassDock(
                     backdrop = backdrop,
                     shape = { capsule },
                     effects = {
-                        padding = maxOf(padding, 40.dp.toPx())
-                        colorControls(brightness = 0f, contrast = 1.06f, saturation = 1.62f)
-                        blur(3.5.dp.toPx(), 3.5.dp.toPx())
+                        padding = maxOf(padding, 44.dp.toPx())
+                        colorControls(brightness = 0.005f, contrast = 1.08f, saturation = 1.72f)
+                        blur(3.dp.toPx(), 3.dp.toPx())
                         liquidLens(
-                            refractionHeight = 30.dp.toPx(),
-                            refractionAmount = 34.dp.toPx(),
+                            refractionHeight = 28.dp.toPx() + 8.dp.toPx() * pressProgress,
+                            refractionAmount = 32.dp.toPx() + 10.dp.toPx() * pressProgress,
                             depthEffect = true,
                         )
                     },
-                    onDrawFront = { drawEdgeStroke(capsule, rimStroke, 0.92f) },
+                    onDrawFront = {
+                        drawEdgeStroke(capsule, rimStroke, 0.78f + 0.30f * pressProgress)
+                        if (pressProgress > 0.01f) {
+                            drawSpecularSpot(
+                                center = touchPosition,
+                                progress = pressProgress,
+                                radius = size.minDimension * 1.75f,
+                            )
+                        }
+                    },
                     onDrawSurface = {
-                        drawRect(surfaceColor.copy(alpha = if (isDark) 0.24f else 0.19f))
+                        drawRect(surfaceColor.copy(alpha = if (isDark) 0.13f else 0.10f))
+                    },
+                    layerBlock = {
+                        val elastic = 1f + (16.dp.toPx() / size.width.coerceAtLeast(1f)) * pressProgress
+                        scaleX = elastic + dragStretch * 0.20f
+                        scaleY = 1f + pressProgress * 0.012f
                     },
                 ),
         )
@@ -255,23 +309,36 @@ fun LiquidGlassDock(
                     shape = { capsule },
                     effects = {
                         padding = maxOf(padding, 28.dp.toPx())
-                        colorControls(brightness = 0.015f, contrast = 1.08f, saturation = 1.75f)
-                        blur(2.5.dp.toPx(), 2.5.dp.toPx())
+                        colorControls(brightness = 0.02f, contrast = 1.12f, saturation = 1.92f)
+                        blur(2.dp.toPx(), 2.dp.toPx())
                         liquidLens(
-                            refractionHeight = 18.dp.toPx(),
-                            refractionAmount = 28.dp.toPx(),
+                            refractionHeight = 12.dp.toPx() + 18.dp.toPx() * pressProgress,
+                            refractionAmount = 18.dp.toPx() + 30.dp.toPx() * pressProgress,
                             depthEffect = true,
-                            chromaticAberration = 0.9f,
+                            chromaticAberration = 0.45f + 0.55f * pressProgress,
                         )
                     },
                     onDrawFront = {
-                        drawEdgeStroke(capsule, lensStroke, 0.98f)
+                        drawEdgeStroke(capsule, lensStroke, 0.72f + 0.50f * pressProgress)
+                        if (pressProgress > 0.01f) {
+                            drawSpecularSpot(
+                                center = localLensTouch,
+                                progress = pressProgress,
+                                radius = size.minDimension * 1.8f,
+                            )
+                        }
                     },
                     onDrawSurface = {
                         drawRect(
-                            if (isDark) Color.White.copy(alpha = 0.065f)
-                            else Color.Black.copy(alpha = 0.045f),
+                            if (isDark) Color.White.copy(alpha = 0.035f)
+                            else Color.White.copy(alpha = 0.025f),
                         )
+                        drawRect(Color.Black.copy(alpha = 0.018f * pressProgress))
+                    },
+                    layerBlock = {
+                        val squeeze = dragStretch * 0.12f
+                        scaleX = 1f + 0.055f * pressProgress + squeeze
+                        scaleY = 1f + 0.045f * pressProgress - squeeze * 0.25f
                     },
                 )
                 .graphicsLayer {
@@ -297,9 +364,19 @@ fun LiquidGlassDock(
                         .weight(1f)
                         .height(64.dp)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = dockInteraction,
                             indication = null,
-                        ) { onSelectLatest(index) }
+                        ) {
+                            touchPosition = Offset(
+                                x = slotWidthPx * (index + 0.5f),
+                                y = with(density) { 32.dp.toPx() },
+                            )
+                            onSelectLatest(index)
+                        }
+                        .graphicsLayer {
+                            scaleX = 1f + pressProgress * 0.20f
+                            scaleY = 1f + pressProgress * 0.20f
+                        }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -351,10 +428,32 @@ private fun BackdropEffectScope.liquidLens(
         setFloatUniform("size", size.width / scale, size.height / scale)
         setFloatUniform("offset", -padding / scale, -padding / scale)
         setFloatUniform("refractionHeight", refractionHeight / scale)
-        setFloatUniform("refractionAmount", refractionAmount / scale)
+        setFloatUniform("refractionAmount", -refractionAmount / scale)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
         setFloatUniform("chromaticAberration", chromaticAberration)
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSpecularSpot(
+    center: Offset,
+    progress: Float,
+    radius: Float,
+) {
+    if (progress <= 0f) return
+    val intensity = progress.coerceIn(0f, 1f)
+    drawRect(
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0f to Color.White.copy(alpha = 0.26f * intensity),
+                0.22f to Color.White.copy(alpha = 0.13f * intensity),
+                0.58f to Color.White.copy(alpha = 0.035f * intensity),
+                1f to Color.Transparent,
+            ),
+            center = center,
+            radius = radius.coerceAtLeast(1f),
+        ),
+        blendMode = BlendMode.Plus,
+    )
 }
 
 private const val NOVA_LENS_SHADER = """
@@ -401,7 +500,8 @@ half4 main(float2 coord) {
     float2 refracted = coord + displacement * gradient;
 
     if (chromaticAberration > 0.0) {
-        float2 split = displacement * gradient * chromaticAberration * 0.055;
+        float edgeStrength = clamp(1.0 - (-sd / refractionHeight), 0.0, 1.0);
+        float2 split = displacement * gradient * chromaticAberration * edgeStrength * 0.16;
         half4 center = content.eval(refracted);
         half4 red = content.eval(refracted + split);
         half4 blue = content.eval(refracted - split);
