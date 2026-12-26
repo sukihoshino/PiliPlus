@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
@@ -181,12 +182,13 @@ private fun MiuixPiliPlusShell(
     }
 
     val backTargetTab = if (showSettings) selectedTab else AppTab.Home
+    val displayPageTitle = if (backGestureActive && backProgress.value > 0.12f) backTargetTab.title else pageTitle
     Box(modifier = Modifier.fillMaxSize()) {
         MiuixScaffold(
             topBar = {
                 GlassTopAppBar(
-                    title = pageTitle,
-                    largeTitle = pageTitle,
+                    title = displayPageTitle,
+                    largeTitle = displayPageTitle,
                     subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = true,
@@ -217,8 +219,8 @@ private fun MiuixPiliPlusShell(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = 0.955f + 0.045f * p
-                                    scaleY = 0.955f + 0.045f * p
+                                    scaleX = 0.975f + 0.025f * p
+                                    scaleY = 0.975f + 0.025f * p
                                     alpha = 0.82f + 0.18f * p
                                 },
                         ) {
@@ -237,11 +239,11 @@ private fun MiuixPiliPlusShell(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                translationX = widthPx * 0.40f * p * backSwipeDirection
-                                scaleX = 1f - 0.022f * p
-                                scaleY = 1f - 0.022f * p
-                                alpha = 1f - 0.025f * p
-                                shape = RoundedCornerShape(30.dp * p)
+                                translationX = widthPx * 0.26f * p * backSwipeDirection
+                                scaleX = 1f - 0.012f * p
+                                scaleY = 1f - 0.012f * p
+                                alpha = 1f - 0.018f * p
+                                shape = RoundedCornerShape(18.dp * p)
                                 clip = p > 0f
                                 shadowElevation = 22.dp.toPx() * p
                             },
@@ -274,7 +276,8 @@ private fun MiuixPiliPlusShell(
                 },
         ) {
             val slotWidth = maxWidth / navigationItems.size
-            val activeIndex = AppTab.entries.indexOf(selectedTab).coerceIn(0, navigationItems.lastIndex)
+            val navSelectedTab = if (backGestureActive && p > 0.12f) backTargetTab else selectedTab
+            val activeIndex = AppTab.entries.indexOf(navSelectedTab).coerceIn(0, navigationItems.lastIndex)
             val indicatorOffset by animateDpAsState(
                 targetValue = slotWidth * activeIndex + 3.dp,
                 animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
@@ -477,6 +480,8 @@ private fun MaterialPiliPlusShell(
     }
 
     val backTargetTab = if (showSettings) selectedTab else AppTab.Home
+    val displayPageTitle = if (backGestureActive && backProgress.value > 0.12f) backTargetTab.title else pageTitle
+    val navSelectedTab = if (backGestureActive && backProgress.value > 0.12f) backTargetTab else selectedTab
     Scaffold(
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
@@ -487,7 +492,7 @@ private fun MaterialPiliPlusShell(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(pageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(displayPageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text("Android 17 · Material 3 Expressive", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -502,7 +507,7 @@ private fun MaterialPiliPlusShell(
             ) {
                 navItems.forEach { item ->
                     NavigationBarItem(
-                        selected = selectedTab == item.tab,
+                        selected = navSelectedTab == item.tab,
                         onClick = { onSelectTab(item.tab) },
                         icon = { androidx.compose.material3.Icon(item.icon, contentDescription = item.tab.label) },
                         label = { Text(item.tab.label) },
