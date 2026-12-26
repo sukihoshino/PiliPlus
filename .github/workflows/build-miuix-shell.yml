@@ -1,0 +1,143 @@
+name: Build PiliPlus Miuix Optimized APK
+
+on:
+  push:
+    branches:
+      - migration/miuix-shell
+    paths:
+      - "migration/miuix-shell/**"
+      - ".github/workflows/build-miuix-shell.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "migration/miuix-shell/**"
+      - ".github/workflows/build-miuix-shell.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-release-apk:
+    name: Build optimized release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 37.2 SDK packages
+        run: |
+          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+
+      - name: Prepare persistent release signing key
+        id: signing
+        shell: bash
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" && -z "$ANDROID_KEYSTORE_PASSWORD" && -z "$ANDROID_KEY_ALIAS" && -z "$ANDROID_KEY_PASSWORD" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              echo "::warning::Persistent signing secrets are unavailable. This PR preview uses a temporary CI debug key and cannot be used as an upgrade package."
+              echo "mode=debug" >> "$GITHUB_OUTPUT"
+              echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
+              echo "- Mode: temporary PR preview signing (not upgrade-compatible)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            echo "::error::Persistent signing is required for push and manual builds. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in GitHub Actions repository secrets."
+            exit 1
+          fi
+
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required repository secret: $name"
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/piliplus-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "mode=persistent" >> "$GITHUB_OUTPUT"
+          CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')
+          echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode: persistent private release keystore" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Certificate SHA-256: `$CERT_SHA256`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Gradle 9.9.3
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.3"
+
+      - name: Read app version
+        id: app-version
+        working-directory: migration/miuix-shell
+        shell: bash
+        run: |
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n1)
+          if [[ -z "$VERSION_NAME" || -z "$VERSION_CODE" ]]; then
+            echo "::error::Could not read versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "### App version" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version: **v$VERSION_NAME (versionCode $VERSION_CODE)**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Assemble optimized release APK
+        working-directory: migration/miuix-shell
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Report APK size
+        id: apk-size
+        working-directory: migration/miuix-shell
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          BYTES=$(stat -c '%s' "$APK")
+          MIB=$(awk -v n="$BYTES" 'BEGIN { printf "%.2f", n / 1048576 }')
+          VERSION_NAME="${{ steps.app-version.outputs.name }}"
+          VERSION_CODE="${{ steps.app-version.outputs.code }}"
+          OUTPUT="PiliPlus-v${VERSION_NAME}-vc${VERSION_CODE}-Miuix.apk"
+          cp "$APK" "$OUTPUT"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "mib=$MIB" >> "$GITHUB_OUTPUT"
+          echo "file=$OUTPUT" >> "$GITHUB_OUTPUT"
+          echo "### Optimized APK size" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: **$OUTPUT**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Size: **$MIB MiB ($BYTES bytes)**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Minimum Android version: **Android 15 (API 35)**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload optimized APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PiliPlus-v${{ steps.app-version.outputs.name }}-vc${{ steps.app-version.outputs.code }}-Miuix-${{ steps.signing.outputs.mode }}-apk
+          path: migration/miuix-shell/PiliPlus-v${{ steps.app-version.outputs.name }}-vc${{ steps.app-version.outputs.code }}-Miuix.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
