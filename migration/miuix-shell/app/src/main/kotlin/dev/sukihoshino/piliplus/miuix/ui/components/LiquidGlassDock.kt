@@ -62,6 +62,7 @@ import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 data class LiquidGlassDockItem(
     val icon: ImageVector,
@@ -308,6 +309,7 @@ fun LiquidGlassDock(
             }
         }
     }
+}
 
 @Composable
 private fun DockTabContent(
