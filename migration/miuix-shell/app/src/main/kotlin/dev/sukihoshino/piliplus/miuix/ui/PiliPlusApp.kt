@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,13 +48,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -78,11 +75,11 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -127,8 +124,6 @@ fun PiliPlusApp(
     }
 }
 
-private data class MiuixDockItem(val icon: ImageVector, val label: String)
-
 @Composable
 private fun MiuixPiliPlusShell(
     selectedTab: AppTab,
@@ -143,10 +138,10 @@ private fun MiuixPiliPlusShell(
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val navigationItems = remember {
         listOf(
-            MiuixDockItem(Icons.Rounded.Home, AppTab.Home.label),
-            MiuixDockItem(Icons.Rounded.PlayArrow, AppTab.Dynamic.label),
-            MiuixDockItem(Icons.Rounded.FavoriteBorder, AppTab.Following.label),
-            MiuixDockItem(Icons.Rounded.Person, AppTab.Profile.label),
+            GlassNavigationItem(icon = Icons.Rounded.Home, label = AppTab.Home.label, contentDescription = AppTab.Home.label),
+            GlassNavigationItem(icon = Icons.Rounded.PlayArrow, label = AppTab.Dynamic.label, contentDescription = AppTab.Dynamic.label),
+            GlassNavigationItem(icon = Icons.Rounded.FavoriteBorder, label = AppTab.Following.label, contentDescription = AppTab.Following.label),
+            GlassNavigationItem(icon = Icons.Rounded.Person, label = AppTab.Profile.label, contentDescription = AppTab.Profile.label),
         )
     }
     val isDark = isSystemInDarkTheme()
@@ -182,7 +177,8 @@ private fun MiuixPiliPlusShell(
     }
 
     val backTargetTab = if (showSettings) selectedTab else AppTab.Home
-    val displayPageTitle = if (backGestureActive && backProgress.value > 0.12f) backTargetTab.title else pageTitle
+    val displayPageTitle = if (backGestureActive && backProgress.value > 0.5f) backTargetTab.title else pageTitle
+    val navSelectedTab = if (backGestureActive && backProgress.value > 0.5f) backTargetTab else selectedTab
     Box(modifier = Modifier.fillMaxSize()) {
         MiuixScaffold(
             topBar = {
@@ -219,9 +215,9 @@ private fun MiuixPiliPlusShell(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = 0.975f + 0.025f * p
-                                    scaleY = 0.975f + 0.025f * p
-                                    alpha = 0.82f + 0.18f * p
+                                    scaleX = 0.985f + 0.015f * p
+                                    scaleY = 0.985f + 0.015f * p
+                                    alpha = 0.94f + 0.06f * p
                                 },
                         ) {
                             MiuixPageContent(
@@ -238,14 +234,13 @@ private fun MiuixPiliPlusShell(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(if (backGestureActive) MiuixTheme.colorScheme.surface else Color.Transparent)
                             .graphicsLayer {
-                                translationX = widthPx * 0.26f * p * backSwipeDirection
-                                scaleX = 1f - 0.012f * p
-                                scaleY = 1f - 0.012f * p
-                                alpha = 1f - 0.018f * p
-                                shape = RoundedCornerShape(18.dp * p)
-                                clip = p > 0f
-                                shadowElevation = 22.dp.toPx() * p
+                                translationX = widthPx * 0.18f * p * backSwipeDirection
+                                scaleX = 1f - 0.008f * p
+                                scaleY = 1f - 0.008f * p
+                                alpha = 1f
+                                shadowElevation = 8.dp.toPx() * p
                             },
                     ) {
                         MiuixPageContent(
@@ -261,94 +256,34 @@ private fun MiuixPiliPlusShell(
                 }
             }
         }
-        BoxWithConstraints(
+        GlassNavigationBar(
+            items = navigationItems,
+            selectedIndex = AppTab.entries.indexOf(navSelectedTab).coerceIn(0, navigationItems.lastIndex),
+            onSelect = { index -> onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home }) },
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 22.dp)
-                .padding(bottom = 4.dp)
-                .height(68.dp)
                 .graphicsLayer {
-                    val p = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
-                    translationY = 10.dp.toPx() * p
-                    alpha = 1f - 0.10f * p
+                    val progress = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
+                    translationY = 8.dp.toPx() * progress
+                    alpha = 1f - 0.08f * progress
                 },
-        ) {
-            val slotWidth = maxWidth / navigationItems.size
-            val navSelectedTab = if (backGestureActive && backProgress.value > 0.12f) backTargetTab else selectedTab
-            val activeIndex = AppTab.entries.indexOf(navSelectedTab).coerceIn(0, navigationItems.lastIndex)
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * activeIndex + 3.dp,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
-                label = "liquid-glass-nav-indicator",
-            )
-            val glassStyle = GlassDefaults.style(isDark)
-            val outerStroke = if (isDark) GlassEdgeStrokes.MiddleDark else GlassEdgeStrokes.MiddleLight
-            val activeStroke = if (isDark) GlassEdgeStrokes.BigDark else GlassEdgeStrokes.BigLight
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .glassPanel(
-                        backdrop = backdrop,
-                        shape = GlassShape(50.dp),
-                        style = glassStyle,
-                        material = dockMaterial,
-                        stroke = outerStroke,
-                        shadow = GlassShadows.Float,
-                        shading = true,
-                    ),
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset(x = indicatorOffset)
-                    .width(slotWidth - 6.dp)
-                    .height(62.dp)
-                    .glassPanel(
-                        backdrop = backdrop,
-                        shape = GlassShape(50.dp),
-                        style = glassStyle,
-                        material = dockMaterial.copy(blurRadius = 36.dp),
-                        stroke = activeStroke,
-                        shadow = GlassShadows.High,
-                        shading = true,
-                    ),
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                navigationItems.forEachIndexed { index, item ->
-                    val selected = index == activeIndex
-                    val tint = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable { onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home }) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        MiuixIcon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
-                            tint = tint,
-                            modifier = Modifier.size(23.dp),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        MiuixText(item.label, fontSize = 10.sp, color = tint, maxLines = 1)
-                    }
-                }
-            }
-        }    }
+            defaultWindowInsetsPadding = true,
+            visible = true,
+            style = GlassDefaults.style(isDark),
+            material = dockMaterial,
+            stroke = GlassNavigationBarDefaults.stroke(),
+            shadow = GlassShadows.Float,
+            height = 66.dp,
+            alpha = 1f,
+            indicatorColor = MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.14f),
+            indicatorPressedColor = MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.34f else 0.24f),
+            selectedColor = MiuixTheme.colorScheme.primary,
+            unselectedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
 }
 
 @Composable
@@ -480,8 +415,8 @@ private fun MaterialPiliPlusShell(
     }
 
     val backTargetTab = if (showSettings) selectedTab else AppTab.Home
-    val displayPageTitle = if (backGestureActive && backProgress.value > 0.12f) backTargetTab.title else pageTitle
-    val navSelectedTab = if (backGestureActive && backProgress.value > 0.12f) backTargetTab else selectedTab
+    val displayPageTitle = if (backGestureActive && backProgress.value > 0.5f) backTargetTab.title else pageTitle
+    val navSelectedTab = if (backGestureActive && backProgress.value > 0.5f) backTargetTab else selectedTab
     Scaffold(
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
@@ -525,9 +460,9 @@ private fun MaterialPiliPlusShell(
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .graphicsLayer {
-                            scaleX = 0.91f + 0.09f * p
-                            scaleY = 0.91f + 0.09f * p
-                            alpha = 0.72f + 0.28f * p
+                            scaleX = 0.96f + 0.04f * p
+                            scaleY = 0.96f + 0.04f * p
+                            alpha = 0.90f + 0.10f * p
                         },
                 ) {
                     MaterialPageContent(
@@ -545,13 +480,11 @@ private fun MaterialPiliPlusShell(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .graphicsLayer {
-                        translationX = widthPx * 0.24f * p * backSwipeDirection
-                        scaleX = 1f - 0.055f * p
-                        scaleY = 1f - 0.055f * p
-                        alpha = 1f - 0.08f * p
-                        shape = RoundedCornerShape(32.dp * p)
-                        clip = p > 0f
-                        shadowElevation = 12.dp.toPx() * p
+                        translationX = widthPx * 0.22f * p * backSwipeDirection
+                        scaleX = 1f - 0.025f * p
+                        scaleY = 1f - 0.025f * p
+                        alpha = 1f
+                        shadowElevation = 8.dp.toPx() * p
                     },
             ) {
                 MaterialPageContent(

@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -448,16 +449,22 @@ fun SettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    if (backGestureActive) {
+                        if (uiMode == AppUiMode.Miuix) MiuixTheme.colorScheme.surface
+                        else MaterialTheme.colorScheme.background
+                    } else {
+                        Color.Transparent
+                    },
+                )
                 .graphicsLayer {
-                    val travel = if (uiMode == AppUiMode.Miuix) 0.38f else 0.24f
-                    val shrink = if (uiMode == AppUiMode.Miuix) 0.022f else 0.055f
+                    val travel = if (uiMode == AppUiMode.Miuix) 0.18f else 0.22f
+                    val shrink = if (uiMode == AppUiMode.Miuix) 0.008f else 0.025f
                     translationX = widthPx * travel * p * backSwipeDirection
                     scaleX = 1f - shrink * p
                     scaleY = 1f - shrink * p
-                    alpha = 1f - (if (uiMode == AppUiMode.Miuix) 0.025f else 0.08f) * p
-                    shape = RoundedCornerShape((if (uiMode == AppUiMode.Miuix) 30.dp else 32.dp) * p)
-                    clip = p > 0f
-                    shadowElevation = (if (uiMode == AppUiMode.Miuix) 20.dp else 12.dp).toPx() * p
+                    alpha = 1f
+                    shadowElevation = (if (uiMode == AppUiMode.Miuix) 8.dp else 10.dp).toPx() * p
                 },
         ) {
             if (activeCategory == null) {
