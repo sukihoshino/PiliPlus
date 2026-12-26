@@ -45,3 +45,11 @@ Design pillars:
 - Keep original PiliPlus setting categories and local persistence behavior.
 - Do not imply a setting has been functionally migrated if it only stores a local preference.
 - Prefer platform components and shared spacing tokens over custom drawing where possible.
+
+
+## Android system back navigation
+
+- Use AndroidX `BackHandler` for navigation destinations that only need to perform a back action; use `PredictiveBackHandler` only when rendering custom progress-driven transitions.
+- The app shell handles the outer destination stack: settings → previously selected tab, or a non-home tab → home.
+- `SettingsScreen` provides a nested handler for its category detail route. Compose dispatches the innermost enabled handler first, so a side-edge gesture returns from a category to the settings list before leaving settings.
+- Keep the activity opted into Android's back-invoked callback via `android:enableOnBackInvokedCallback="true"`.

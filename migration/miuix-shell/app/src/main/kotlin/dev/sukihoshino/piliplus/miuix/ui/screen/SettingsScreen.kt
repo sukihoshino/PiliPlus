@@ -1,7 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import android.content.Context
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -371,10 +371,9 @@ fun SettingsScreen(
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     val activeCategory = SettingCategory.entries.firstOrNull { it.name == selectedCategory }
 
-    // A category is a nested destination. Consume the edge-back gesture here
-    // before the app-level handler gets a chance to close the whole Settings page.
-    PredictiveBackHandler(enabled = activeCategory != null) { progress ->
-        progress.collect { }
+    // A category is a nested destination. Its handler is composed inside
+    // the app shell, so it gets first priority and only pops this category.
+    BackHandler(enabled = activeCategory != null) {
         selectedCategory = null
     }
 
