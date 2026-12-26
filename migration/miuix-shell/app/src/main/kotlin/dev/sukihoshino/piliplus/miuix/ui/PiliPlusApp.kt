@@ -374,15 +374,6 @@ private fun MaterialPiliPlusShell(
     onBack: () -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
-    val navItems = remember {
-        listOf(
-            MaterialNavItem(AppTab.Home, Icons.Rounded.Home),
-            MaterialNavItem(AppTab.Dynamic, Icons.Rounded.PlayArrow),
-            MaterialNavItem(AppTab.Following, Icons.Rounded.FavoriteBorder),
-            MaterialNavItem(AppTab.Profile, Icons.Rounded.Person),
-        )
-    }
-    val pageTitle = if (showSettings) "设置" else selectedTab.title
     var settingsDetailOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(showSettings) {
         if (!showSettings) settingsDetailOpen = false
@@ -399,11 +390,14 @@ private fun MaterialPiliPlusShell(
                 backSwipeDirection = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
                 backProgress.snapTo(event.progress)
             }
-            backProgress.animateTo(1f, tween(durationMillis = 180))
+            backProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 900f))
             onBack()
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                backProgress.animateTo(0f, spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
+                backProgress.animateTo(
+                    0f,
+                    spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                )
             }
             throw cancelled
         } finally {
@@ -413,9 +407,67 @@ private fun MaterialPiliPlusShell(
     }
 
     val backTargetTab = if (showSettings) selectedTab else AppTab.Home
-    val displayPageTitle = if (backGestureActive && backProgress.value > 0.5f) backTargetTab.title else pageTitle
-    val navSelectedTab = if (backGestureActive && backProgress.value > 0.5f) backTargetTab else selectedTab
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val progress = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
+        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+
+        if (backGestureActive) {
+            MaterialShellLayer(
+                selectedTab = backTargetTab,
+                showSettings = false,
+                onOpenSettings = onOpenSettings,
+                onSettingsDetailChanged = {},
+                onUiModeChange = onUiModeChange,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = -backSwipeDirection * widthPx * 0.25f * (1f - progress)
+                        scaleX = 0.96f + 0.04f * progress
+                        scaleY = 0.96f + 0.04f * progress
+                        alpha = 0.92f + 0.08f * progress
+                    },
+            )
+        }
+
+        MaterialShellLayer(
+            selectedTab = selectedTab,
+            showSettings = showSettings,
+            onOpenSettings = onOpenSettings,
+            onSettingsDetailChanged = { settingsDetailOpen = it },
+            onUiModeChange = onUiModeChange,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = backSwipeDirection * widthPx * progress
+                    alpha = 1f
+                    shadowElevation = 14.dp.toPx() * (1f - progress)
+                },
+        )
+    }
+}
+
+@Composable
+private fun MaterialShellLayer(
+    selectedTab: AppTab,
+    showSettings: Boolean,
+    onOpenSettings: () -> Unit,
+    onSettingsDetailChanged: (Boolean) -> Unit,
+    onUiModeChange: (AppUiMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val navItems = remember {
+        listOf(
+            MaterialNavItem(AppTab.Home, Icons.Rounded.Home),
+            MaterialNavItem(AppTab.Dynamic, Icons.Rounded.PlayArrow),
+            MaterialNavItem(AppTab.Following, Icons.Rounded.FavoriteBorder),
+            MaterialNavItem(AppTab.Profile, Icons.Rounded.Person),
+        )
+    }
+    val pageTitle = if (showSettings) "设置" else selectedTab.title
+
     Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(
@@ -425,22 +477,16 @@ private fun MaterialPiliPlusShell(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(displayPageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(pageTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text("Android 17 · Material 3 Expressive", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         bottomBar = {
-            NavigationBar(
-                modifier = Modifier.graphicsLayer {
-                    val p = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
-                    translationY = 12.dp.toPx() * p
-                    alpha = 1f - 0.12f * p
-                },
-            ) {
+            NavigationBar {
                 navItems.forEach { item ->
                     NavigationBarItem(
-                        selected = navSelectedTab == item.tab,
+                        selected = selectedTab == item.tab,
                         onClick = { onSelectTab(item.tab) },
                         icon = { androidx.compose.material3.Icon(item.icon, contentDescription = item.tab.label) },
                         label = { Text(item.tab.label) },
@@ -449,52 +495,14 @@ private fun MaterialPiliPlusShell(
             }
         },
     ) { innerPadding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
-            val p = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
-            val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-            if (backGestureActive) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .graphicsLayer {
-                            scaleX = 0.96f + 0.04f * p
-                            scaleY = 0.96f + 0.04f * p
-                            alpha = 0.90f + 0.10f * p
-                        },
-                ) {
-                    MaterialPageContent(
-                        selectedTab = backTargetTab,
-                        showSettings = false,
-                        modifier = Modifier.fillMaxSize(),
-                        onOpenSettings = onOpenSettings,
-                        onSettingsDetailChanged = { settingsDetailOpen = it },
-                        onUiModeChange = onUiModeChange,
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .graphicsLayer {
-                        translationX = widthPx * 0.22f * p * backSwipeDirection
-                        scaleX = 1f - 0.025f * p
-                        scaleY = 1f - 0.025f * p
-                        alpha = 1f
-                        shadowElevation = 8.dp.toPx() * p
-                    },
-            ) {
-                MaterialPageContent(
-                    selectedTab = selectedTab,
-                    showSettings = showSettings,
-                    modifier = Modifier.fillMaxSize(),
-                    onOpenSettings = onOpenSettings,
-                    onSettingsDetailChanged = { settingsDetailOpen = it },
-                    onUiModeChange = onUiModeChange,
-                )
-            }
-        }
+        MaterialPageContent(
+            selectedTab = selectedTab,
+            showSettings = showSettings,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            onOpenSettings = onOpenSettings,
+            onSettingsDetailChanged = onSettingsDetailChanged,
+            onUiModeChange = onUiModeChange,
+        )
     }
 }
 
