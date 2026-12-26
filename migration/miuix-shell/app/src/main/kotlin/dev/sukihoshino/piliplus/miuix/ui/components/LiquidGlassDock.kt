@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,7 +88,6 @@ fun LiquidGlassDock(
 
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val scope = rememberCoroutineScope()
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val surfaceColor = MiuixTheme.colorScheme.surfaceContainer
     val selectedColor = MiuixTheme.colorScheme.primary
@@ -151,7 +149,33 @@ fun LiquidGlassDock(
             .fillMaxWidth()
             .widthIn(max = 420.dp)
             .padding(bottom = bottomPadding)
-            .height(64.dp),
+            .height(64.dp)
+            .pointerInput(items.size, selected, layoutDirection) {
+                val slotWidthPx = (size.width.toFloat() / items.size).coerceAtLeast(1f)
+                detectHorizontalDragGestures(
+                    onDragStart = { position ->
+                        isDragging = true
+                        dragPosition = (position.x / slotWidthPx)
+                            .coerceIn(0f, items.lastIndex.toFloat())
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
+                        dragPosition = (dragPosition + logicalDelta / slotWidthPx)
+                            .coerceIn(0f, items.lastIndex.toFloat())
+                    },
+                    onDragEnd = {
+                        val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
+                        isDragging = false
+                        dragPosition = target.toFloat()
+                        onSelectLatest(target)
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        dragPosition = selected.toFloat()
+                    },
+                )
+            },
     ) {
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
@@ -161,32 +185,7 @@ fun LiquidGlassDock(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(items.size, slotWidthPx) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { position ->
-                            isDragging = true
-                            dragPosition = (position.x / slotWidthPx)
-                                .coerceIn(0f, items.lastIndex.toFloat())
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
-                            dragPosition = (dragPosition + logicalDelta / slotWidthPx)
-                                .coerceIn(0f, items.lastIndex.toFloat())
-                        },
-                        onDragEnd = {
-                            val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
-                            isDragging = false
-                            dragPosition = target.toFloat()
-                            onSelectLatest(target)
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                            dragPosition = selected.toFloat()
-                        },
-                    )
-                }
-                .dropShadow(
+.dropShadow(
                     shape = capsule,
                     shadow = Shadow(
                         radius = 10.dp,
