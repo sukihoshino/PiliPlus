@@ -43,10 +43,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import dev.sukihoshino.piliplus.miuix.ui.components.HyperOsGlassCard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 
 private sealed interface SettingEntry {
     val title: String
@@ -366,13 +376,29 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "按原版 PiliPlus 设置分类整理的原生设置入口。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (uiMode == AppUiMode.Miuix) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        MiuixText(
+                            text = "设置",
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onBackground,
+                        )
+                        MiuixText(
+                            text = "按原版 PiliPlus 设置分类整理的原生设置入口。",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("设置", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "按原版 PiliPlus 设置分类整理的原生设置入口。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             item { SettingsMigrationNotice(uiMode) }
@@ -390,15 +416,35 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                TextButton(onClick = { selectedCategory = null }) {
-                    androidx.compose.material.icons.Icons.Rounded.ArrowBack.let {
-                        androidx.compose.material3.Icon(it, contentDescription = null)
+                if (uiMode == AppUiMode.Miuix) {
+                    MiuixTextButton(
+                        text = "返回设置",
+                        onClick = { selectedCategory = null },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    MiuixText(
+                        text = activeCategory.title,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onBackground,
+                    )
+                    MiuixText(
+                        text = activeCategory.summary,
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                } else {
+                    TextButton(onClick = { selectedCategory = null }) {
+                        androidx.compose.material.icons.Icons.Rounded.ArrowBack.let {
+                            androidx.compose.material3.Icon(it, contentDescription = null)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text("返回设置")
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text("返回设置")
+                    Text(activeCategory.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(activeCategory.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(activeCategory.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(activeCategory.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (activeCategory == SettingCategory.APPEARANCE) {
                 item { UiModeSelector(uiMode = uiMode, onUiModeChange = onUiModeChange, style = uiMode) }
@@ -407,9 +453,19 @@ fun SettingsScreen(
             item {
                 SettingsCard(uiMode = uiMode) {
                     activeCategory.entries.forEachIndexed { index, entry ->
-                        SettingEntryRow(entry)
+                        SettingEntryRow(entry = entry, uiMode = uiMode)
                         if (index != activeCategory.entries.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            if (uiMode == AppUiMode.Miuix) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .height(1.dp)
+                                        .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.28f)),
+                                )
+                            } else {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            }
                         }
                     }
                 }
@@ -429,31 +485,37 @@ private fun UiModeSelector(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("页面风格", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                when (uiMode) {
-                    AppUiMode.Miuix -> "miuix：小米 HyperOS 4 柔光玻璃与灵动光影。"
-                    AppUiMode.Material -> "material：原生 Android 17 的 Material 3 Expressive。"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (uiMode == AppUiMode.Miuix) {
+                MiuixText(
+                    text = "页面风格",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                MiuixText(
+                    text = "miuix：小米 HyperOS 4 柔光玻璃与灵动光影。",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HyperOsModeButton(
-                        label = "miuix",
-                        selected = true,
-                        modifier = Modifier.weight(1f),
+                    MiuixButton(
                         onClick = { onUiModeChange(AppUiMode.Miuix) },
-                    )
-                    HyperOsModeButton(
-                        label = "material",
-                        selected = false,
                         modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) { MiuixText("miuix") }
+                    MiuixButton(
                         onClick = { onUiModeChange(AppUiMode.Material) },
-                    )
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(),
+                    ) { MiuixText("material") }
                 }
             } else {
+                Text("页面风格", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "material：原生 Android 17 的 Material 3 Expressive。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { onUiModeChange(AppUiMode.Miuix) }, modifier = Modifier.weight(1f)) {
                         Text("miuix")
@@ -468,35 +530,6 @@ private fun UiModeSelector(
 }
 
 @Composable
-private fun HyperOsModeButton(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val tint = if (selected) {
-        MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
-    } else {
-        MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
-    }
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(tint)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 13.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) MiuixTheme.colorScheme.onPrimaryContainer else MiuixTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
 private fun SettingsMigrationNotice(uiMode: AppUiMode) {
     val notice = "说明：当前已迁移设置分类、选项展示与本地保存。依赖原版 Bilibili API、账号、播放器或网络服务的选项，需等对应原生功能迁移后才会真正生效。"
     if (uiMode == AppUiMode.Miuix) {
@@ -505,9 +538,9 @@ private fun SettingsMigrationNotice(uiMode: AppUiMode) {
             contentPadding = 14.dp,
             cornerRadius = 20.dp,
         ) {
-            Text(
-                notice,
-                style = MaterialTheme.typography.bodySmall,
+            MiuixText(
+                text = notice,
+                fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurface,
             )
         }
@@ -533,26 +566,44 @@ private fun SettingsCategoryCard(
     uiMode: AppUiMode,
     onClick: () -> Unit,
 ) {
-    SettingsCard(uiMode = uiMode) {
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.material3.Icon(
-                Icons.Rounded.Tune,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+    if (uiMode == AppUiMode.Miuix) {
+        SettingsCard(uiMode = uiMode) {
+            ArrowPreference(
+                title = category.title,
+                summary = category.summary,
+                startAction = {
+                    MiuixIcon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                },
+                onClick = onClick,
             )
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(category.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Text(category.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else {
+        SettingsCard(uiMode = uiMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Icon(
+                    Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(category.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(category.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            androidx.compose.material3.Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -580,119 +631,166 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun SettingEntryRow(entry: SettingEntry) {
+private fun SettingEntryRow(entry: SettingEntry, uiMode: AppUiMode) {
     when (entry) {
-        is SettingEntry.Toggle -> ToggleSettingRow(entry)
-        is SettingEntry.Choice -> ChoiceSettingRow(entry)
-        is SettingEntry.Action -> ActionSettingRow(entry)
+        is SettingEntry.Toggle -> ToggleSettingRow(entry, uiMode)
+        is SettingEntry.Choice -> ChoiceSettingRow(entry, uiMode)
+        is SettingEntry.Action -> ActionSettingRow(entry, uiMode)
     }
 }
 
 @Composable
-private fun ToggleSettingRow(entry: SettingEntry.Toggle) {
+private fun ToggleSettingRow(entry: SettingEntry.Toggle, uiMode: AppUiMode) {
     val context = LocalContext.current
     var checked by remember(entry.key) {
         mutableStateOf(NativeSettingsStore.getBoolean(context, entry.key, entry.defaultValue))
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable {
-            checked = !checked
-            NativeSettingsStore.putBoolean(context, entry.key, checked)
-        }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-            entry.description?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Switch(
+    if (uiMode == AppUiMode.Miuix) {
+        SwitchPreference(
+            title = entry.title,
+            summary = entry.description,
             checked = checked,
             onCheckedChange = {
                 checked = it
                 NativeSettingsStore.putBoolean(context, entry.key, it)
             },
         )
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable {
+                checked = !checked
+                NativeSettingsStore.putBoolean(context, entry.key, checked)
+            }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                entry.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = {
+                    checked = it
+                    NativeSettingsStore.putBoolean(context, entry.key, it)
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun ChoiceSettingRow(entry: SettingEntry.Choice) {
+private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
     val context = LocalContext.current
     var selected by remember(entry.key) {
         mutableStateOf(NativeSettingsStore.getString(context, entry.key, entry.defaultValue))
     }
-    var showDialog by rememberSaveable(entry.key) { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { showDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-            entry.description?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        TextButton(onClick = { showDialog = true }) {
-            Text(selected, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text(entry.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    entry.options.forEach { option ->
-                        TextButton(
-                            onClick = {
-                                selected = option
-                                NativeSettingsStore.putString(context, entry.key, option)
-                                showDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(option, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
+    if (uiMode == AppUiMode.Miuix) {
+        OverlayDropdownPreference(
+            title = entry.title,
+            summary = entry.description,
+            items = entry.options,
+            selectedIndex = entry.options.indexOf(selected).coerceAtLeast(0),
+            onSelectedIndexChange = { index ->
+                entry.options.getOrNull(index)?.let { option ->
+                    selected = option
+                    NativeSettingsStore.putString(context, entry.key, option)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showDialog = false }) { Text("关闭") }
-            },
+            modifier = Modifier.fillMaxWidth(),
         )
+    } else {
+        var showDialog by rememberSaveable(entry.key) { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { showDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                entry.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            TextButton(onClick = { showDialog = true }) {
+                Text(selected, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (showDialog) {
+            AlertDialog(
+                onDismissRequest = { showDialog = false },
+                title = { Text(entry.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        entry.options.forEach { option ->
+                            TextButton(
+                                onClick = {
+                                    selected = option
+                                    NativeSettingsStore.putString(context, entry.key, option)
+                                    showDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(option, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showDialog = false }) { Text("关闭") }
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun ActionSettingRow(entry: SettingEntry.Action) {
+private fun ActionSettingRow(entry: SettingEntry.Action, uiMode: AppUiMode) {
     var showDialog by rememberSaveable(entry.title) { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { showDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-            entry.description?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        TextButton(onClick = { showDialog = true }) { Text("详情") }
-    }
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text(entry.title) },
-            text = {
-                Text(
-                    (entry.description ?: "该入口已从原版设置迁移。") +
-                        "\n\n此原生迁移阶段尚未接入对应的原版服务或账号逻辑。",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showDialog = false }) { Text("知道了") }
-            },
+    val explanation = (entry.description ?: "该入口已从原版设置迁移。") +
+        "\n\n此原生迁移阶段尚未接入对应的原版服务或账号逻辑。"
+    if (uiMode == AppUiMode.Miuix) {
+        ArrowPreference(
+            title = entry.title,
+            summary = entry.description,
+            onClick = { showDialog = true },
+            holdDownState = showDialog,
         )
+        OverlayDialog(
+            show = showDialog,
+            title = entry.title,
+            summary = explanation,
+            onDismissRequest = { showDialog = false },
+        ) {
+            MiuixTextButton(
+                text = "知道了",
+                onClick = { showDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { showDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                entry.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            TextButton(onClick = { showDialog = true }) { Text("详情") }
+        }
+        if (showDialog) {
+            AlertDialog(
+                onDismissRequest = { showDialog = false },
+                title = { Text(entry.title) },
+                text = { Text(explanation) },
+                confirmButton = {
+                    TextButton(onClick = { showDialog = false }) { Text("知道了") }
+                },
+            )
+        }
     }
 }
