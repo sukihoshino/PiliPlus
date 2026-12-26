@@ -1,5 +1,6 @@
 package dev.sukihoshino.piliplus.miuix.ui
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
@@ -74,6 +75,18 @@ fun PiliPlusApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Home) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    // Keep one system-back stack for both visual modes. The innermost enabled
+    // handler in SettingsScreen takes precedence while a settings category is open.
+    PredictiveBackHandler(
+        enabled = showSettings || selectedTab != AppTab.Home,
+    ) { progress ->
+        progress.collect { }
+        when {
+            showSettings -> showSettings = false
+            selectedTab != AppTab.Home -> selectedTab = AppTab.Home
+        }
+    }
 
     when (uiMode) {
         AppUiMode.Miuix -> MiuixPiliPlusShell(
