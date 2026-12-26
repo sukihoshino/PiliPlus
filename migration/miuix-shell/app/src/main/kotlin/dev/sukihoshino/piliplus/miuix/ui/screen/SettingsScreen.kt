@@ -424,15 +424,10 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        if (uiMode == AppUiMode.Miuix) {
-                            scaleX = 0.95f + 0.05f * p
-                            scaleY = 0.95f + 0.05f * p
-                            alpha = 0.84f + 0.16f * p
-                        } else {
-                            scaleX = 0.91f + 0.09f * p
-                            scaleY = 0.91f + 0.09f * p
-                            alpha = 0.72f + 0.28f * p
-                        }
+                        scaleX = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * p else 0.96f + 0.04f * p
+                        scaleY = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * p else 0.96f + 0.04f * p
+                        alpha = 0.94f + 0.06f * p
+                        translationX = -backSwipeDirection * widthPx * 0.25f * (1f - p)
                     },
             ) {
                 SettingsRootContent(
@@ -458,13 +453,11 @@ fun SettingsScreen(
                     },
                 )
                 .graphicsLayer {
-                    val travel = if (uiMode == AppUiMode.Miuix) 0.18f else 0.22f
-                    val shrink = if (uiMode == AppUiMode.Miuix) 0.008f else 0.025f
-                    translationX = widthPx * travel * p * backSwipeDirection
-                    scaleX = 1f - shrink * p
-                    scaleY = 1f - shrink * p
+                    translationX = widthPx * p * backSwipeDirection
+                    scaleX = 1f
+                    scaleY = 1f
                     alpha = 1f
-                    shadowElevation = (if (uiMode == AppUiMode.Miuix) 8.dp else 10.dp).toPx() * p
+                    shadowElevation = 16.dp.toPx() * (1f - p)
                 },
         ) {
             if (activeCategory == null) {
