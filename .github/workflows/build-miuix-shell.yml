@@ -88,6 +88,22 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
+      - name: Read app version
+        id: app-version
+        working-directory: migration/miuix-shell
+        shell: bash
+        run: |
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n1)
+          if [[ -z "$VERSION_NAME" || -z "$VERSION_CODE" ]]; then
+            echo "::error::Could not read versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "### App version" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version: **v$VERSION_NAME (versionCode $VERSION_CODE)**" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Assemble optimized release APK
         working-directory: migration/miuix-shell
         env:
@@ -105,18 +121,23 @@ jobs:
           test -f "$APK"
           BYTES=$(stat -c '%s' "$APK")
           MIB=$(awk -v n="$BYTES" 'BEGIN { printf "%.2f", n / 1048576 }')
+          VERSION_NAME="${{ steps.app-version.outputs.name }}"
+          VERSION_CODE="${{ steps.app-version.outputs.code }}"
+          OUTPUT="PiliPlus-v${VERSION_NAME}-vc${VERSION_CODE}-Miuix.apk"
+          cp "$APK" "$OUTPUT"
           echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
           echo "mib=$MIB" >> "$GITHUB_OUTPUT"
+          echo "file=$OUTPUT" >> "$GITHUB_OUTPUT"
           echo "### Optimized APK size" >> "$GITHUB_STEP_SUMMARY"
-          echo "- File: app-release.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: **$OUTPUT**" >> "$GITHUB_STEP_SUMMARY"
           echo "- Size: **$MIB MiB ($BYTES bytes)**" >> "$GITHUB_STEP_SUMMARY"
           echo "- Minimum Android version: **Android 15 (API 35)**" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload optimized APK
         uses: actions/upload-artifact@v4
         with:
-          name: PiliPlus-Miuix-${{ steps.signing.outputs.mode }}-apk
-          path: migration/miuix-shell/app/build/outputs/apk/release/app-release.apk
+          name: PiliPlus-v${{ steps.app-version.outputs.name }}-vc${{ steps.app-version.outputs.code }}-Miuix-${{ steps.signing.outputs.mode }}-apk
+          path: migration/miuix-shell/PiliPlus-v${{ steps.app-version.outputs.name }}-vc${{ steps.app-version.outputs.code }}-Miuix.apk
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
