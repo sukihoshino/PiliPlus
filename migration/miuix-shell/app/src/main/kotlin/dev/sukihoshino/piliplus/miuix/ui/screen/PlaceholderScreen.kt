@@ -29,7 +29,7 @@ fun PlaceholderScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .padding(horizontal = PiliPlusUiTokens.PageHorizontalPadding),
-        contentPadding = PaddingValues(vertical = PiliPlusUiTokens.PageVerticalPadding),
+        contentPadding = PaddingValues(top = PiliPlusUiTokens.PageVerticalPadding, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(PiliPlusUiTokens.SectionSpacing),
     ) {
         item {

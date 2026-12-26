@@ -50,8 +50,10 @@ fun HomeScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = PaddingValues(
-            horizontal = PiliPlusUiTokens.PageHorizontalPadding,
-            vertical = PiliPlusUiTokens.PageVerticalPadding,
+            start = PiliPlusUiTokens.PageHorizontalPadding,
+            top = PiliPlusUiTokens.PageVerticalPadding,
+            end = PiliPlusUiTokens.PageHorizontalPadding,
+            bottom = 112.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(PiliPlusUiTokens.SectionSpacing),
     ) {

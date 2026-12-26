@@ -20,6 +20,9 @@ Implementation:
 - `HyperOsGlassCard` is the reusable soft-light surface for Miuix home and settings.
 - Miuix theme colors are the source of adaptive tints; do not hard-code Xiaomi brand colors.
 - Use the actual Miuix Glass components for backdrop blur and the dock rather than blurring text or content layers.
+- Record the full opaque page layer with `.layerBackdrop(backdrop).background(...)`; keep the floating `GlassNavigationBar` outside that recording layer so it samples the page behind itself rather than a flat fallback.
+- Keep the dock as an overlay above the page Scaffold, not as a space-consuming bottom slot. Give scrollable pages at least 112 dp of trailing content padding so the last item can be brought above the floating dock.
+- Configure the dock with theme-aware `GlassDefaults.style(isDark)`, `GlassMaterials.puredThinGlass(isDark)` and `GlassNavigationBarDefaults.stroke()`; use a modestly extended blur and a restrained primary-tinted selection lens.
 - Keep content readable in both dark and light themes. Translucency is never a substitute for contrast.
 
 ## material — Native Android 17

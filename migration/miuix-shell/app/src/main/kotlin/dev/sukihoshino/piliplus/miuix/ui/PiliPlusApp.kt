@@ -1,6 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,8 +59,11 @@ import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -132,71 +136,96 @@ private fun MiuixPiliPlusShell(
         )
     }
 
-    MiuixScaffold(
-        topBar = {
-            GlassTopAppBar(
-                title = pageTitle,
-                largeTitle = pageTitle,
-                subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
-                scrollBehavior = scrollBehavior,
-                progressiveBlur = true,
-                backdrop = backdrop,
-            )
-        },
-        bottomBar = {
-            GlassNavigationBar(
-                items = navigationItems,
-                selectedIndex = AppTab.entries.indexOf(selectedTab),
-                onSelect = { index ->
-                    onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
-                },
-                backdrop = backdrop,
-                defaultWindowInsetsPadding = true,
-                visible = true,
-                shadow = GlassShadows.Float,
+    val isDark = isSystemInDarkTheme()
+    val dockMaterial = remember(isDark) {
+        // The stock floating-bar material is a 20dp pure-thin glass layer.
+        // A slightly longer blur lets the background colors blend instead of
+        // leaving the capsule looking like a flat translucent gray pill.
+        GlassMaterials.puredThinGlass(isDark).copy(blurRadius = 30.dp)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        MiuixScaffold(
+            topBar = {
+                GlassTopAppBar(
+                    title = pageTitle,
+                    largeTitle = pageTitle,
+                    subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
+                    scrollBehavior = scrollBehavior,
+                    progressiveBlur = true,
+                    backdrop = backdrop,
+                )
+            },
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PiliPlusUiTokens.DockHorizontalPadding),
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(
-                            MiuixTheme.colorScheme.surface,
-                            MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
-                            MiuixTheme.colorScheme.secondaryContainerVariant.copy(alpha = 0.20f),
-                            MiuixTheme.colorScheme.surface,
+                    .fillMaxSize()
+                    // Record the opaque page background inside the backdrop.
+                    // The floating dock is rendered outside this recording layer.
+                    .layerBackdrop(backdrop)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                MiuixTheme.colorScheme.surface,
+                                MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
+                                MiuixTheme.colorScheme.secondaryContainerVariant.copy(alpha = 0.20f),
+                                MiuixTheme.colorScheme.surface,
+                            ),
                         ),
                     ),
-                )
-                .layerBackdrop(backdrop),
-        ) {
-            when {
-                showSettings -> SettingsScreen(
-                    uiMode = AppUiMode.Miuix,
-                    onUiModeChange = onUiModeChange,
-                    modifier = Modifier.padding(innerPadding),
-                )
-                selectedTab == AppTab.Home -> HomeScreen(
-                    modifier = Modifier.padding(innerPadding),
-                    scrollBehavior = scrollBehavior,
-                )
-                selectedTab == AppTab.Profile -> MiuixProfileScreen(
-                    modifier = Modifier.padding(innerPadding),
-                    onOpenSettings = onOpenSettings,
-                )
-                else -> PlaceholderScreen(
-                    title = selectedTab.title,
-                    description = selectedTab.description,
-                    modifier = Modifier.padding(innerPadding),
-                    scrollBehavior = scrollBehavior,
-                )
+            ) {
+                when {
+                    showSettings -> SettingsScreen(
+                        uiMode = AppUiMode.Miuix,
+                        onUiModeChange = onUiModeChange,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                    selectedTab == AppTab.Home -> HomeScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        scrollBehavior = scrollBehavior,
+                    )
+                    selectedTab == AppTab.Profile -> MiuixProfileScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        onOpenSettings = onOpenSettings,
+                    )
+                    else -> PlaceholderScreen(
+                        title = selectedTab.title,
+                        description = selectedTab.description,
+                        modifier = Modifier.padding(innerPadding),
+                        scrollBehavior = scrollBehavior,
+                    )
+                }
             }
         }
+
+        GlassNavigationBar(
+            items = navigationItems,
+            selectedIndex = AppTab.entries.indexOf(selectedTab),
+            onSelect = { index ->
+                onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
+            },
+            backdrop = backdrop,
+            defaultWindowInsetsPadding = true,
+            visible = true,
+            style = GlassDefaults.style(isDark),
+            material = dockMaterial,
+            stroke = GlassNavigationBarDefaults.stroke(),
+            shadow = GlassShadows.Float,
+            height = 66.dp,
+            alpha = 1f,
+            indicatorColor = MiuixTheme.colorScheme.primaryContainer.copy(
+                alpha = if (isDark) 0.34f else 0.24f,
+            ),
+            indicatorPressedColor = MiuixTheme.colorScheme.primary.copy(
+                alpha = if (isDark) 0.38f else 0.24f,
+            ),
+            selectedColor = MiuixTheme.colorScheme.primary,
+            unselectedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp),
+        )
     }
 }
 
@@ -207,7 +236,7 @@ private fun MiuixProfileScreen(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
