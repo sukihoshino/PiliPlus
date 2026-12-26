@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -160,6 +161,31 @@ fun LiquidGlassDock(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(items.size, slotWidthPx) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { position ->
+                            isDragging = true
+                            dragPosition = (position.x / slotWidthPx)
+                                .coerceIn(0f, items.lastIndex.toFloat())
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
+                            dragPosition = (dragPosition + logicalDelta / slotWidthPx)
+                                .coerceIn(0f, items.lastIndex.toFloat())
+                        },
+                        onDragEnd = {
+                            val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
+                            isDragging = false
+                            dragPosition = target.toFloat()
+                            onSelectLatest(target)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            dragPosition = selected.toFloat()
+                        },
+                    )
+                }
                 .dropShadow(
                     shape = capsule,
                     shadow = Shadow(
@@ -248,16 +274,10 @@ fun LiquidGlassDock(
                         )
                     },
                 )
-                .drawBackdrop(
-                    backdrop = combinedBackdrop,
-                    shape = { capsule },
-                    effects = {},
-                    onDrawSurface = {},
-                    layerBlock = {
-                        scaleX = indicatorScale
-                        scaleY = indicatorScale
-                    },
-                ),
+                .graphicsLayer {
+                    scaleX = indicatorScale
+                    scaleY = indicatorScale
+                },
         )
 
         Row(
@@ -288,31 +308,7 @@ fun LiquidGlassDock(
                 }
             }
         }
-    }.pointerInput(items.size, slotWidthPxKey(maxWidth = maxWidth, density = density)) {
-        detectHorizontalDragGestures(
-            onDragStart = { position ->
-                isDragging = true
-                dragPosition = ((position.x / slotWidthPx).coerceIn(0f, items.lastIndex.toFloat()))
-            },
-            onHorizontalDrag = { change, dragAmount ->
-                change.consume()
-                val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
-                dragPosition = (dragPosition + logicalDelta / slotWidthPx)
-                    .coerceIn(0f, items.lastIndex.toFloat())
-            },
-            onDragEnd = {
-                val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
-                isDragging = false
-                dragPosition = target.toFloat()
-                onSelectLatest(target)
-            },
-            onDragCancel = {
-                isDragging = false
-                dragPosition = selected.toFloat()
-            },
-        )
     }
-}
 
 @Composable
 private fun DockTabContent(
@@ -335,8 +331,6 @@ private fun DockTabContent(
     }
 }
 
-private fun slotWidthPxKey(maxWidth: androidx.compose.ui.unit.Dp, density: androidx.compose.ui.unit.Density): Int =
-    with(density) { (maxWidth.toPx()).roundToInt() }
 
 private fun BackdropEffectScope.liquidLens(
     refractionHeight: Float,
