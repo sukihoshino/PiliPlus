@@ -378,6 +378,7 @@ private object NativeSettingsStore {
 fun SettingsScreen(
     uiMode: AppUiMode,
     onUiModeChange: (AppUiMode) -> Unit,
+    onCategoryDetailChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
@@ -395,6 +396,7 @@ fun SettingsScreen(
             }
             backProgress.animateTo(1f, tween(durationMillis = if (uiMode == AppUiMode.Miuix) 140 else 170))
             selectedCategory = null
+            onCategoryDetailChanged(false)
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
                 backProgress.animateTo(
@@ -434,7 +436,10 @@ fun SettingsScreen(
             ) {
                 SettingsRootContent(
                     uiMode = uiMode,
-                    onCategorySelected = { selectedCategory = it.name },
+                    onCategorySelected = {
+                        selectedCategory = it.name
+                        onCategoryDetailChanged(true)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -458,14 +463,20 @@ fun SettingsScreen(
             if (activeCategory == null) {
                 SettingsRootContent(
                     uiMode = uiMode,
-                    onCategorySelected = { selectedCategory = it.name },
+                    onCategorySelected = {
+                        selectedCategory = it.name
+                        onCategoryDetailChanged(true)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 SettingsCategoryContent(
                     category = activeCategory,
                     uiMode = uiMode,
-                    onBack = { selectedCategory = null },
+                    onBack = {
+                        selectedCategory = null
+                        onCategoryDetailChanged(false)
+                    },
                     onUiModeChange = onUiModeChange,
                     modifier = Modifier.fillMaxSize(),
                 )

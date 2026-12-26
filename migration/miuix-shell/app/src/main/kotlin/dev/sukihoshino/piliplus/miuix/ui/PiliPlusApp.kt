@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +54,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -72,11 +77,11 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
-import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -121,6 +126,8 @@ fun PiliPlusApp(
     }
 }
 
+private data class MiuixDockItem(val icon: ImageVector, val label: String)
+
 @Composable
 private fun MiuixPiliPlusShell(
     selectedTab: AppTab,
@@ -135,15 +142,20 @@ private fun MiuixPiliPlusShell(
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val navigationItems = remember {
         listOf(
-            GlassNavigationItem(icon = Icons.Rounded.Home, label = AppTab.Home.label, contentDescription = AppTab.Home.label),
-            GlassNavigationItem(icon = Icons.Rounded.PlayArrow, label = AppTab.Dynamic.label, contentDescription = AppTab.Dynamic.label),
-            GlassNavigationItem(icon = Icons.Rounded.FavoriteBorder, label = AppTab.Following.label, contentDescription = AppTab.Following.label),
-            GlassNavigationItem(icon = Icons.Rounded.Person, label = AppTab.Profile.label, contentDescription = AppTab.Profile.label),
+            MiuixDockItem(Icons.Rounded.Home, AppTab.Home.label),
+            MiuixDockItem(Icons.Rounded.PlayArrow, AppTab.Dynamic.label),
+            MiuixDockItem(Icons.Rounded.FavoriteBorder, AppTab.Following.label),
+            MiuixDockItem(Icons.Rounded.Person, AppTab.Profile.label),
         )
     }
     val isDark = isSystemInDarkTheme()
-    val dockMaterial = remember(isDark) { GlassMaterials.puredThinGlass(isDark).copy(blurRadius = 30.dp) }
-    val backEnabled = showSettings || selectedTab != AppTab.Home
+    val dockMaterial = remember(isDark) { GlassMaterials.puredThinGlass(isDark).copy(blurRadius = 32.dp) }
+    var settingsDetailOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showSettings) {
+        if (!showSettings) settingsDetailOpen = false
+    }
+    // The inner settings page owns Back while it is active; the shell owns it otherwise.
+    val backEnabled = if (showSettings) !settingsDetailOpen else selectedTab != AppTab.Home
     val backProgress = remember { Animatable(0f) }
     var backGestureActive by remember { mutableStateOf(false) }
     var backSwipeDirection by remember { mutableFloatStateOf(1f) }
@@ -216,6 +228,7 @@ private fun MiuixPiliPlusShell(
                                 modifier = Modifier.padding(innerPadding),
                                 scrollBehavior = MiuixScrollBehavior(),
                                 onOpenSettings = onOpenSettings,
+                                onSettingsDetailChanged = { settingsDetailOpen = it },
                                 onUiModeChange = onUiModeChange,
                             )
                         }
@@ -239,40 +252,100 @@ private fun MiuixPiliPlusShell(
                             modifier = Modifier.padding(innerPadding),
                             scrollBehavior = scrollBehavior,
                             onOpenSettings = onOpenSettings,
+                            onSettingsDetailChanged = { settingsDetailOpen = it },
                             onUiModeChange = onUiModeChange,
                         )
                     }
                 }
             }
         }
-        GlassNavigationBar(
-            items = navigationItems,
-            selectedIndex = AppTab.entries.indexOf(selectedTab),
-            onSelect = { index -> onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home }) },
-            backdrop = backdrop,
-            defaultWindowInsetsPadding = true,
-            visible = true,
-            style = GlassDefaults.style(isDark),
-            material = dockMaterial,
-            stroke = GlassNavigationBarDefaults.stroke(),
-            shadow = GlassShadows.Float,
-            height = 66.dp,
-            alpha = 1f,
-            indicatorColor = MiuixTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.34f else 0.24f),
-            indicatorPressedColor = MiuixTheme.colorScheme.primary.copy(alpha = if (isDark) 0.38f else 0.24f),
-            selectedColor = MiuixTheme.colorScheme.primary,
-            unselectedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        BoxWithConstraints(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 22.dp)
+                .padding(bottom = 4.dp)
+                .height(68.dp)
                 .graphicsLayer {
                     val p = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
                     translationY = 10.dp.toPx() * p
                     alpha = 1f - 0.10f * p
                 },
-        )
-    }
+        ) {
+            val slotWidth = maxWidth / navigationItems.size
+            val activeIndex = AppTab.entries.indexOf(selectedTab).coerceIn(0, navigationItems.lastIndex)
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * activeIndex + 3.dp,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                label = "liquid-glass-nav-indicator",
+            )
+            val glassStyle = GlassDefaults.style(isDark)
+            val outerStroke = if (isDark) GlassEdgeStrokes.MiddleDark else GlassEdgeStrokes.MiddleLight
+            val activeStroke = if (isDark) GlassEdgeStrokes.BigDark else GlassEdgeStrokes.BigLight
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .glassPanel(
+                        backdrop = backdrop,
+                        shape = GlassShape(50.dp),
+                        style = glassStyle,
+                        material = dockMaterial,
+                        stroke = outerStroke,
+                        shadow = GlassShadows.Float,
+                        shading = true,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth - 6.dp)
+                    .height(62.dp)
+                    .glassPanel(
+                        backdrop = backdrop,
+                        shape = GlassShape(50.dp),
+                        style = glassStyle,
+                        material = dockMaterial.copy(blurRadius = 36.dp),
+                        stroke = activeStroke,
+                        shadow = GlassShadows.High,
+                        shading = true,
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                navigationItems.forEachIndexed { index, item ->
+                    val selected = index == activeIndex
+                    val tint = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home }) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        MiuixIcon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(23.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        MiuixText(item.label, fontSize = 10.sp, color = tint, maxLines = 1)
+                    }
+                }
+            }
+        }    }
 }
 
 @Composable
@@ -282,10 +355,16 @@ private fun MiuixPageContent(
     modifier: Modifier,
     scrollBehavior: ScrollBehavior,
     onOpenSettings: () -> Unit,
+    onSettingsDetailChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
     when {
-        showSettings -> SettingsScreen(uiMode = AppUiMode.Miuix, onUiModeChange = onUiModeChange, modifier = modifier)
+        showSettings -> SettingsScreen(
+            uiMode = AppUiMode.Miuix,
+            onUiModeChange = onUiModeChange,
+            onCategoryDetailChanged = onSettingsDetailChanged,
+            modifier = modifier,
+        )
         selectedTab == AppTab.Home -> HomeScreen(modifier = modifier, scrollBehavior = scrollBehavior)
         selectedTab == AppTab.Profile -> MiuixProfileScreen(modifier = modifier, onOpenSettings = onOpenSettings)
         else -> PlaceholderScreen(
@@ -368,7 +447,11 @@ private fun MaterialPiliPlusShell(
         )
     }
     val pageTitle = if (showSettings) "设置" else selectedTab.title
-    val backEnabled = showSettings || selectedTab != AppTab.Home
+    var settingsDetailOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showSettings) {
+        if (!showSettings) settingsDetailOpen = false
+    }
+    val backEnabled = if (showSettings) !settingsDetailOpen else selectedTab != AppTab.Home
     val backProgress = remember { Animatable(0f) }
     var backGestureActive by remember { mutableStateOf(false) }
     var backSwipeDirection by remember { mutableFloatStateOf(1f) }
@@ -447,6 +530,7 @@ private fun MaterialPiliPlusShell(
                         showSettings = false,
                         modifier = Modifier.fillMaxSize(),
                         onOpenSettings = onOpenSettings,
+                        onSettingsDetailChanged = { settingsDetailOpen = it },
                         onUiModeChange = onUiModeChange,
                     )
                 }
@@ -470,6 +554,7 @@ private fun MaterialPiliPlusShell(
                     showSettings = showSettings,
                     modifier = Modifier.fillMaxSize(),
                     onOpenSettings = onOpenSettings,
+                    onSettingsDetailChanged = { settingsDetailOpen = it },
                     onUiModeChange = onUiModeChange,
                 )
             }
@@ -483,10 +568,16 @@ private fun MaterialPageContent(
     showSettings: Boolean,
     modifier: Modifier,
     onOpenSettings: () -> Unit,
+    onSettingsDetailChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
     when {
-        showSettings -> SettingsScreen(uiMode = AppUiMode.Material, onUiModeChange = onUiModeChange, modifier = modifier)
+        showSettings -> SettingsScreen(
+            uiMode = AppUiMode.Material,
+            onUiModeChange = onUiModeChange,
+            onCategoryDetailChanged = onSettingsDetailChanged,
+            modifier = modifier,
+        )
         selectedTab == AppTab.Home -> MaterialHomeScreen(modifier)
         selectedTab == AppTab.Profile -> MaterialProfileScreen(modifier = modifier, onOpenSettings = onOpenSettings)
         else -> MaterialPlaceholderScreen(title = selectedTab.title, description = selectedTab.description, modifier = modifier)
