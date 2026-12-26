@@ -415,6 +415,7 @@ private fun MaterialPiliPlusShell(
             MaterialShellLayer(
                 selectedTab = backTargetTab,
                 showSettings = false,
+                onSelectTab = onSelectTab,
                 onOpenSettings = onOpenSettings,
                 onSettingsDetailChanged = {},
                 onUiModeChange = onUiModeChange,
@@ -432,6 +433,7 @@ private fun MaterialPiliPlusShell(
         MaterialShellLayer(
             selectedTab = selectedTab,
             showSettings = showSettings,
+            onSelectTab = onSelectTab,
             onOpenSettings = onOpenSettings,
             onSettingsDetailChanged = { settingsDetailOpen = it },
             onUiModeChange = onUiModeChange,
@@ -450,6 +452,7 @@ private fun MaterialPiliPlusShell(
 private fun MaterialShellLayer(
     selectedTab: AppTab,
     showSettings: Boolean,
+    onSelectTab: (AppTab) -> Unit,
     onOpenSettings: () -> Unit,
     onSettingsDetailChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
