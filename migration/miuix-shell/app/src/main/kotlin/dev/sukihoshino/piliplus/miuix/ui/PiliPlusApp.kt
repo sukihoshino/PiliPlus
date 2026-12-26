@@ -276,7 +276,7 @@ private fun MiuixPiliPlusShell(
                 },
         ) {
             val slotWidth = maxWidth / navigationItems.size
-            val navSelectedTab = if (backGestureActive && p > 0.12f) backTargetTab else selectedTab
+            val navSelectedTab = if (backGestureActive && backProgress.value > 0.12f) backTargetTab else selectedTab
             val activeIndex = AppTab.entries.indexOf(navSelectedTab).coerceIn(0, navigationItems.lastIndex)
             val indicatorOffset by animateDpAsState(
                 targetValue = slotWidth * activeIndex + 3.dp,
