@@ -66,7 +66,7 @@ import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -279,7 +279,7 @@ private fun MiuixPageContent(
     selectedTab: AppTab,
     showSettings: Boolean,
     modifier: Modifier,
-    scrollBehavior: MiuixScrollBehavior,
+    scrollBehavior: ScrollBehavior,
     onOpenSettings: () -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
