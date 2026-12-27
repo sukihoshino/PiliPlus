@@ -20,9 +20,10 @@ Implementation:
 - `HyperOsGlassCard` is the reusable soft-light surface for Miuix home and settings.
 - Miuix theme colors are the source of adaptive tints; do not hard-code Xiaomi brand colors.
 - Use the actual Miuix Glass components for backdrop blur and the dock rather than blurring text or content layers.
-- Record the full opaque page layer with `.layerBackdrop(backdrop).background(...)`; keep the floating `GlassNavigationBar` outside that recording layer so it samples the page behind itself rather than a flat fallback.
-- Keep the dock as an overlay above the page Scaffold, not as a space-consuming bottom slot. Give scrollable pages at least 112 dp of trailing content padding so the last item can be brought above the floating dock.
-- Configure the dock with theme-aware `GlassDefaults.style(isDark)`, `GlassMaterials.puredThinGlass(isDark)` and `GlassNavigationBarDefaults.stroke()`; use a modestly extended blur and a restrained primary-tinted selection lens.
+- Record the page layer with `.layerBackdrop(backdrop)` and place the dock as a sibling overlay above the Scaffold so it samples live page content, not a flat surface.
+- Build the dock from three independently sampled layers: the background capsule, an off-screen tab-content backdrop, and the selected refraction lens. Keep the selected lens outside the tab layer so it refracts both the page and the tab icons.
+- Use Miuix backdrop blur/vibrancy, a 24 dp convex capsule refraction, a separate dispersive selection lens, dual-source specular highlights driven by device tilt, touch-position glow, and velocity-aware spring deformation.
+- Keep scrollable pages at least 112 dp of trailing content padding so the final item can be brought above the floating dock.
 - Keep content readable in both dark and light themes. Translucency is never a substitute for contrast.
 
 ## material — Native Android 17
@@ -46,6 +47,8 @@ Design pillars:
 - Do not imply a setting has been functionally migrated if it only stores a local preference.
 - Prefer platform components and shared spacing tokens over custom drawing where possible.
 
+
+Reference implementation: [SukiSU Nova v3.0.0](https://github.com/SukiSU-Nova/SukiSU-Nova/releases/tag/v3.0.0), especially its floating dock, backdrop composition, and Miuix navigation motion. PiliPlus uses an independently integrated implementation adapted to its own tab and settings state model.
 
 ## Android system back navigation
 

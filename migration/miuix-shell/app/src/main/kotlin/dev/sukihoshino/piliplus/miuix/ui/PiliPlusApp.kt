@@ -185,6 +185,8 @@ private fun MiuixPiliPlusShell(
                         translationX = -backSwipeDirection * widthPx * 0.25f * (1f - progress)
                         scaleX = 0.985f + 0.015f * progress
                         scaleY = 0.985f + 0.015f * progress
+                        shape = RoundedCornerShape(24.dp * (1f - progress))
+                        clip = progress < 1f
                         alpha = 0.92f + 0.08f * progress
                     },
             )
@@ -202,8 +204,12 @@ private fun MiuixPiliPlusShell(
                 .fillMaxSize()
                 .graphicsLayer {
                     translationX = backSwipeDirection * widthPx * progress
+                    scaleX = 1f - 0.012f * progress
+                    scaleY = 1f - 0.012f * progress
+                    shape = RoundedCornerShape(28.dp * progress)
+                    clip = progress > 0f
                     alpha = 1f
-                    shadowElevation = 16.dp.toPx() * (1f - progress)
+                    shadowElevation = 18.dp.toPx() * (1f - progress)
                 },
         )
     }
@@ -232,55 +238,59 @@ private fun MiuixShellLayer(
         )
     }
 
-    MiuixScaffold(
-        modifier = modifier,
-        topBar = {
-            GlassTopAppBar(
-                title = pageTitle,
-                largeTitle = pageTitle,
-                subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
-                scrollBehavior = scrollBehavior,
-                progressiveBlur = true,
-                backdrop = backdrop,
-            )
-        },
-        bottomBar = {
-            LiquidGlassDock(
-                items = items,
-                selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
-                onSelect = { index ->
-                    onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
-                },
-                backdrop = backdrop,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(
-                            MiuixTheme.colorScheme.surface,
-                            MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
-                            MiuixTheme.colorScheme.secondaryContainerVariant.copy(alpha = 0.20f),
-                            MiuixTheme.colorScheme.surface,
+    Box(modifier = modifier.fillMaxSize()) {
+        MiuixScaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                GlassTopAppBar(
+                    title = pageTitle,
+                    largeTitle = pageTitle,
+                    subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
+                    scrollBehavior = scrollBehavior,
+                    progressiveBlur = true,
+                    backdrop = backdrop,
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                MiuixTheme.colorScheme.surface,
+                                MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
+                                MiuixTheme.colorScheme.secondaryContainerVariant.copy(alpha = 0.20f),
+                                MiuixTheme.colorScheme.surface,
+                            ),
                         ),
                     ),
-                ),
-        ) {
-            MiuixPageContent(
-                selectedTab = selectedTab,
-                showSettings = showSettings,
-                modifier = Modifier.padding(innerPadding),
-                scrollBehavior = scrollBehavior,
-                onOpenSettings = onOpenSettings,
-                onSettingsDetailChanged = onSettingsDetailChanged,
-                onUiModeChange = onUiModeChange,
-            )
+            ) {
+                MiuixPageContent(
+                    selectedTab = selectedTab,
+                    showSettings = showSettings,
+                    modifier = Modifier.padding(innerPadding),
+                    scrollBehavior = scrollBehavior,
+                    onOpenSettings = onOpenSettings,
+                    onSettingsDetailChanged = onSettingsDetailChanged,
+                    onUiModeChange = onUiModeChange,
+                )
+            }
         }
+
+        LiquidGlassDock(
+            items = items,
+            selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
+            onSelect = { index ->
+                onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
+            },
+            backdrop = backdrop,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp),
+        )
     }
 }
 

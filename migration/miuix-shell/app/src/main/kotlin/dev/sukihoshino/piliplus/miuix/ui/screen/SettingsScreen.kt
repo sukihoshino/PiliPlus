@@ -426,6 +426,8 @@ fun SettingsScreen(
                     .graphicsLayer {
                         scaleX = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * p else 0.96f + 0.04f * p
                         scaleY = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * p else 0.96f + 0.04f * p
+                        shape = RoundedCornerShape((if (uiMode == AppUiMode.Miuix) 24.dp else 30.dp) * (1f - p))
+                        clip = p < 1f
                         alpha = 0.94f + 0.06f * p
                         translationX = -backSwipeDirection * widthPx * 0.25f * (1f - p)
                     },
@@ -454,10 +456,12 @@ fun SettingsScreen(
                 )
                 .graphicsLayer {
                     translationX = widthPx * p * backSwipeDirection
-                    scaleX = 1f
-                    scaleY = 1f
+                    scaleX = 1f - 0.012f * p
+                    scaleY = 1f - 0.012f * p
+                    shape = RoundedCornerShape(28.dp * p)
+                    clip = p > 0f
                     alpha = 1f
-                    shadowElevation = 16.dp.toPx() * (1f - p)
+                    shadowElevation = 18.dp.toPx() * (1f - p)
                 },
         ) {
             if (activeCategory == null) {

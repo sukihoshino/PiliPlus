@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -58,6 +60,10 @@ import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.highlight.BloomStroke
+import top.yukonga.miuix.kmp.blur.highlight.Highlight
+import top.yukonga.miuix.kmp.blur.highlight.LightPosition
+import top.yukonga.miuix.kmp.blur.highlight.LightSource
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 import top.yukonga.miuix.kmp.material.EdgeLightSource
@@ -111,6 +117,8 @@ fun LiquidGlassDock(
     var isDragging by remember { mutableStateOf(false) }
     var dragDirection by remember { mutableFloatStateOf(0f) }
     var dragSpeed by remember { mutableFloatStateOf(0f) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
+    var dragTouchX by remember { mutableFloatStateOf(0f) }
     val pressProgress by animateFloatAsState(
         targetValue = if (isDragging || pressedIndex >= 0) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
@@ -120,6 +128,11 @@ fun LiquidGlassDock(
         targetValue = if (isDragging) dragSpeed else 0f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
         label = "nova-dock-flow-strength",
+    )
+    val velocityDeformation by animateFloatAsState(
+        targetValue = if (isDragging) dragVelocity.coerceIn(-7f, 7f) else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 300f),
+        label = "nova-dock-velocity-deformation",
     )
     val dragStretch by animateFloatAsState(
         targetValue = if (isDragging) 0.035f + dragFlowStrength * 0.10f else 0f,
@@ -178,6 +191,27 @@ fun LiquidGlassDock(
             peak = EdgePeak.Dual,
         )
     }
+    val specularHighlight = remember(isDark, lightX, lightY, oppositeX, oppositeY) {
+        Highlight(
+            width = 1.dp,
+            alpha = 1f,
+            style = BloomStroke(
+                color = Color.White.copy(alpha = 0.12f),
+                innerBlurRadius = 2.dp,
+                primaryLight = LightSource(
+                    position = LightPosition(lightX, lightY, -0.05f),
+                    color = Color.White,
+                    intensity = 1f,
+                ),
+                secondaryLight = LightSource(
+                    position = LightPosition(oppositeX, oppositeY, -0.5f),
+                    color = Color.White,
+                    intensity = 0.42f,
+                ),
+                dualPeak = true,
+            ),
+        )
+    }
 
     val tabsBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedDockBackdrop(backdrop, tabsBackdrop)
@@ -190,21 +224,29 @@ fun LiquidGlassDock(
             .widthIn(max = 420.dp)
             .padding(bottom = bottomPadding)
             .height(64.dp)
-            .pointerInput(items.size, layoutDirection, selected) {
+            .pointerInput(items.size, layoutDirection) {
                 val slotWidthPx = (size.width.toFloat() / items.size).coerceAtLeast(1f)
+                val velocityTracker = VelocityTracker()
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
+                        velocityTracker.resetTracking()
+                        velocityTracker.addPosition(0L, position)
                         isDragging = true
                         dragDirection = 0f
                         dragSpeed = 0f
+                        dragVelocity = 0f
+                        dragTouchX = position.x
                         dragPosition = (position.x / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
                         dragDirection = if (logicalDelta >= 0f) 1f else -1f
-                        // Keep a visible baseline even for slow, deliberate finger movement.
+                        dragVelocity = velocityTracker.calculateVelocity().x / slotWidthPx
+                        dragTouchX = change.position.x
+                        // Keep slow swipes optically alive while faster movement gains a longer glass wake.
                         dragSpeed = (0.18f + abs(logicalDelta) / slotWidthPx * 7.0f).coerceIn(0.18f, 1f)
                         dragPosition = (dragPosition + logicalDelta / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
@@ -213,12 +255,15 @@ fun LiquidGlassDock(
                         val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
                         isDragging = false
                         dragSpeed = 0f
+                        dragVelocity = 0f
+                        dragDirection = 0f
                         dragPosition = target.toFloat()
                         onSelectLatest(target)
                     },
                     onDragCancel = {
                         isDragging = false
                         dragSpeed = 0f
+                        dragVelocity = 0f
                         dragDirection = 0f
                         dragPosition = selected.toFloat()
                     },
@@ -245,16 +290,32 @@ fun LiquidGlassDock(
                     shape = { capsule },
                     effects = {
                         padding = maxOf(padding, 40.dp.toPx())
-                        colorControls(brightness = 0.002f, contrast = 1.035f, saturation = 1.22f)
-                        blur(2.2.dp.toPx(), 2.2.dp.toPx())
+                        colorControls(brightness = 0f, contrast = 1f, saturation = 1.5f)
+                        blur(4.dp.toPx(), 4.dp.toPx())
                         liquidLens(
-                            refractionHeight = 18.dp.toPx() + 2.dp.toPx() * pressProgress,
-                            refractionAmount = 9.dp.toPx() + 3.dp.toPx() * pressProgress,
+                            refractionHeight = 24.dp.toPx(),
+                            refractionAmount = 24.dp.toPx(),
                             depthEffect = false,
                             pressProgress = pressProgress,
                         )
                     },
+                    highlight = { specularHighlight.copy(alpha = 0.75f) },
                     onDrawFront = {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.14f * pressProgress),
+                                    Color.White.copy(alpha = 0.055f * pressProgress),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(
+                                    dragTouchX.coerceIn(0f, size.width),
+                                    size.height * 0.5f,
+                                ),
+                                radius = size.minDimension * 1.15f,
+                            ),
+                            blendMode = BlendMode.Plus,
+                        )
                         drawEdgeStroke(capsule, rimStroke, 0.78f + 0.16f * pressProgress)
                         val glintAlpha = 0.09f + 0.045f * pressProgress
                         drawLine(
@@ -273,7 +334,7 @@ fun LiquidGlassDock(
                         )
                     },
                     onDrawSurface = {
-                        drawRect(surfaceColor.copy(alpha = if (isDark) 0.075f else 0.055f))
+                        drawRect(surfaceColor.copy(alpha = if (isDark) 0.30f else 0.24f))
                     },
                     layerBlock = {
                         // The capsule stays optically stable; only the active lens deforms.
@@ -328,9 +389,9 @@ fun LiquidGlassDock(
                         blur(1.4.dp.toPx(), 1.4.dp.toPx())
                         liquidLens(
                             refractionHeight = 10.dp.toPx() + 3.dp.toPx() * pressProgress,
-                            refractionAmount = 7.dp.toPx() + 4.dp.toPx() * pressProgress,
+                            refractionAmount = 14.dp.toPx() + 2.dp.toPx() * pressProgress,
                             depthEffect = true,
-                            chromaticAberration = 0.22f + 0.12f * pressProgress,
+                            chromaticAberration = 0.5f,
                             pressProgress = pressProgress,
                             dragDirection = dragDirection,
                             dragStrength = dragFlowStrength,
@@ -362,9 +423,10 @@ fun LiquidGlassDock(
                     },
                     layerBlock = {
                         val squeeze = dragStretch * 0.12f
-                        // A pressed lens flattens vertically and spreads slightly sideways.
-                        scaleX = 1f + 0.018f * pressProgress + squeeze
-                        scaleY = 1f - 0.052f * pressProgress - squeeze * 0.25f
+                        val velocity = velocityDeformation * 0.018f
+                        // Pressure flattens the glass; measured drag velocity gives it a directional elastic response.
+                        scaleX = 1f + 0.018f * pressProgress + squeeze + velocity
+                        scaleY = 1f - 0.052f * pressProgress - squeeze * 0.25f - velocity * 0.28f
                     },
                 )
                 .graphicsLayer {
@@ -386,6 +448,7 @@ fun LiquidGlassDock(
                     if (isItemPressed) {
                         pressedIndex = index
                         dragPosition = index.toFloat()
+                        dragTouchX = (index + 0.5f) * slotWidthPx
                     } else if (pressedIndex == index) {
                         pressedIndex = -1
                     }
