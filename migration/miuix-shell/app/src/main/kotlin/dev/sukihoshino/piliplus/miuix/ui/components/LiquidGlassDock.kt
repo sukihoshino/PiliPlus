@@ -34,7 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
@@ -180,7 +180,8 @@ fun LiquidGlassDock(
             .fillMaxWidth()
             .widthIn(max = 420.dp)
             .padding(bottom = bottomPadding)
-            .height(64.dp) {
+            .height(64.dp)
+            .pointerInput(items.size, layoutDirection, selected) {
                 val slotWidthPx = (size.width.toFloat() / items.size).coerceAtLeast(1f)
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
