@@ -1,4 +1,5 @@
 name: Build PiliPlus Miuix Optimized APK
+run-name: "PiliPlus Miuix APK · ${{ github.ref_name }} · ${{ github.event_name }}"
 
 on:
   push:
