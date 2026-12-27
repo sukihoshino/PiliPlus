@@ -35,8 +35,8 @@ android {
         // Android 15 (API 35) is the minimum supported OS.
         minSdk = 35
         targetSdk = 37
-        versionCode = 19
-        versionName = "0.3.16"
+        versionCode = 20
+        versionName = "0.3.17"
     }
 
     signingConfigs {
