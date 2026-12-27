@@ -116,8 +116,13 @@ fun LiquidGlassDock(
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "nova-dock-press-progress",
     )
+    val dragFlowStrength by animateFloatAsState(
+        targetValue = if (isDragging) dragSpeed else 0f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+        label = "nova-dock-flow-strength",
+    )
     val dragStretch by animateFloatAsState(
-        targetValue = if (isDragging) 0.035f + dragSpeed * 0.10f else 0f,
+        targetValue = if (isDragging) 0.035f + dragFlowStrength * 0.10f else 0f,
         animationSpec = spring(dampingRatio = 0.48f, stiffness = 460f),
         label = "nova-dock-drag-stretch",
     )
@@ -199,7 +204,8 @@ fun LiquidGlassDock(
                         change.consume()
                         val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
                         dragDirection = if (logicalDelta >= 0f) 1f else -1f
-                        dragSpeed = (abs(logicalDelta) / slotWidthPx * 2.4f).coerceIn(0f, 1f)
+                        // Keep a visible baseline even for slow, deliberate finger movement.
+                        dragSpeed = (0.18f + abs(logicalDelta) / slotWidthPx * 7.0f).coerceIn(0.18f, 1f)
                         dragPosition = (dragPosition + logicalDelta / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
@@ -327,7 +333,7 @@ fun LiquidGlassDock(
                             chromaticAberration = 0.22f + 0.12f * pressProgress,
                             pressProgress = pressProgress,
                             dragDirection = dragDirection,
-                            dragStrength = dragSpeed * if (isDragging) 1f else 0f,
+                            dragStrength = dragFlowStrength,
                         )
                     },
                     onDrawFront = {
@@ -517,8 +523,15 @@ half4 main(float2 coord) {
     float2 pressureDirection = normalize(centered + float2(0.001, 0.001));
     float2 pressureOffset = pressureDirection * refractionAmount * 0.34 * pressureMask;
     // Directional shear makes scenery flow through the moving lens.
-    float flowMask = edge * (0.35 + 0.65 * (1.0 - abs(centered.y) / max(halfSize.y, 1.0)));
-    float2 flowOffset = float2(-dragDirection * dragStrength * refractionAmount * 0.62 * flowMask, 0.0);
+    // Flow spans the lens interior and rim; the directional wake is stronger
+    // on the trailing half, so the background appears to shear through thick glass.
+    float alongDrag = centered.x * dragDirection / max(halfSize.x, 1.0);
+    float trailingWake = 0.35 + 0.65 * (1.0 - smoothstep(-0.35, 0.95, alongDrag));
+    float flowMask = (1.0 - smoothstep(0.08, 1.18, pressureRadius)) * trailingWake;
+    float flowAmount = dragDirection * dragStrength * refractionAmount * 1.55 * flowMask;
+    float verticalCurl = -dragDirection * dragStrength * refractionAmount * 0.20
+        * (centered.y / max(halfSize.y, 1.0)) * flowMask;
+    float2 flowOffset = float2(-flowAmount, verticalCurl);
     float2 refractedCoord = coord + opticalNormal * displacement + pressureOffset + flowOffset;
     half4 result = content.eval(refractedCoord);
 
