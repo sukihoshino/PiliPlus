@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -104,13 +105,12 @@ fun LiquidGlassDock(
     val capsule = CircleShape
     val selected = selectedIndex.coerceIn(0, items.lastIndex)
     val onSelectLatest by rememberUpdatedState(onSelect)
-    val dockInteraction = remember { MutableInteractionSource() }
-    val itemPressed by dockInteraction.collectIsPressedAsState()
+    var pressedIndex by remember { mutableIntStateOf(-1) }
 
     var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
     val pressProgress by animateFloatAsState(
-        targetValue = if (isDragging || itemPressed) 1f else 0f,
+        targetValue = if (isDragging || pressedIndex >= 0) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "nova-dock-press-progress",
     )
@@ -234,6 +234,7 @@ fun LiquidGlassDock(
                             refractionHeight = 18.dp.toPx() + 2.dp.toPx() * pressProgress,
                             refractionAmount = 9.dp.toPx() + 3.dp.toPx() * pressProgress,
                             depthEffect = false,
+                            pressProgress = pressProgress,
                         )
                     },
                     onDrawFront = {
@@ -258,9 +259,9 @@ fun LiquidGlassDock(
                         drawRect(surfaceColor.copy(alpha = if (isDark) 0.075f else 0.055f))
                     },
                     layerBlock = {
-                        val elastic = 1f + (16.dp.toPx() / size.width.coerceAtLeast(1f)) * pressProgress
-                        scaleX = elastic + dragStretch * 0.20f
-                        scaleY = 1f + pressProgress * 0.012f
+                        // The capsule stays optically stable; only the active lens deforms.
+                        scaleX = 1f + dragStretch * 0.20f
+                        scaleY = 1f - pressProgress * 0.006f
                     },
                 ),
         )
@@ -313,6 +314,7 @@ fun LiquidGlassDock(
                             refractionAmount = 7.dp.toPx() + 4.dp.toPx() * pressProgress,
                             depthEffect = true,
                             chromaticAberration = 0.22f + 0.12f * pressProgress,
+                            pressProgress = pressProgress,
                         )
                     },
                     onDrawFront = {
@@ -341,8 +343,9 @@ fun LiquidGlassDock(
                     },
                     layerBlock = {
                         val squeeze = dragStretch * 0.12f
-                        scaleX = 1f + 0.055f * pressProgress + squeeze
-                        scaleY = 1f + 0.045f * pressProgress - squeeze * 0.25f
+                        // A pressed lens flattens vertically and spreads slightly sideways.
+                        scaleX = 1f + 0.018f * pressProgress + squeeze
+                        scaleY = 1f - 0.052f * pressProgress - squeeze * 0.25f
                     },
                 )
                 .graphicsLayer {
@@ -358,6 +361,16 @@ fun LiquidGlassDock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEachIndexed { index, item ->
+                val itemInteraction = remember(index) { MutableInteractionSource() }
+                val isItemPressed by itemInteraction.collectIsPressedAsState()
+                LaunchedEffect(isItemPressed, index) {
+                    if (isItemPressed) {
+                        pressedIndex = index
+                        dragPosition = index.toFloat()
+                    } else if (pressedIndex == index) {
+                        pressedIndex = -1
+                    }
+                }
                 val tint by animateColorAsState(
                     targetValue = if (index == activeIndex) selectedColor else unselectedColor,
                     animationSpec = spring(dampingRatio = 0.86f, stiffness = 720f),
@@ -368,14 +381,10 @@ fun LiquidGlassDock(
                         .weight(1f)
                         .height(64.dp)
                         .clickable(
-                            interactionSource = dockInteraction,
+                            interactionSource = itemInteraction,
                             indication = null,
                         ) {
                             onSelectLatest(index)
-                        }
-                        .graphicsLayer {
-                            scaleX = 1f + pressProgress * 0.20f
-                            scaleY = 1f + pressProgress * 0.20f
                         }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,6 +424,7 @@ private fun BackdropEffectScope.liquidLens(
     refractionAmount: Float,
     depthEffect: Boolean = false,
     chromaticAberration: Float = 0f,
+    pressProgress: Float = 0f,
 ) {
     if (!isRuntimeShaderSupported() || refractionHeight <= 0f || refractionAmount <= 0f) return
     if (padding < refractionAmount) padding = refractionAmount
@@ -431,6 +441,7 @@ private fun BackdropEffectScope.liquidLens(
         setFloatUniform("refractionAmount", refractionAmount / scale)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
         setFloatUniform("chromaticAberration", chromaticAberration)
+        setFloatUniform("pressProgress", pressProgress)
     }
 }
 
@@ -442,6 +453,7 @@ uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
 uniform float chromaticAberration;
+uniform float pressProgress;
 
 float roundedRectDistance(float2 p, float2 halfSize, float radius) {
     float2 q = abs(p) - (halfSize - float2(radius));
@@ -479,7 +491,13 @@ half4 main(float2 coord) {
 
     // Negative displacement bends scenery inward at the convex edge of the glass.
     float displacement = -refractionAmount * fresnel;
-    float2 refractedCoord = coord + opticalNormal * displacement;
+    // A fingertip pressure field pushes the sampled scenery radially outward,
+    // creating a shallow concave-glass impression instead of scaling a plastic pill.
+    float pressureRadius = length(centered / max(halfSize, float2(1.0)));
+    float pressureMask = (1.0 - smoothstep(0.02, 0.88, pressureRadius)) * pressProgress;
+    float2 pressureDirection = normalize(centered + float2(0.001, 0.001));
+    float2 pressureOffset = pressureDirection * refractionAmount * 0.34 * pressureMask;
+    float2 refractedCoord = coord + opticalNormal * displacement + pressureOffset;
     half4 result = content.eval(refractedCoord);
 
     // Sub-pixel red/blue separation gives a restrained glass fringe without an RGB glitch.
