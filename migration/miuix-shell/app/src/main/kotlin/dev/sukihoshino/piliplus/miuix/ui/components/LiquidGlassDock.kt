@@ -60,10 +60,6 @@ import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.highlight.BloomStroke
-import top.yukonga.miuix.kmp.blur.highlight.Highlight
-import top.yukonga.miuix.kmp.blur.highlight.LightPosition
-import top.yukonga.miuix.kmp.blur.highlight.LightSource
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 import top.yukonga.miuix.kmp.material.EdgeLightSource
@@ -191,27 +187,6 @@ fun LiquidGlassDock(
             peak = EdgePeak.Dual,
         )
     }
-    val specularHighlight = remember(isDark, lightX, lightY, oppositeX, oppositeY) {
-        Highlight(
-            width = 1.dp,
-            alpha = 1f,
-            style = BloomStroke(
-                color = Color.White.copy(alpha = 0.12f),
-                innerBlurRadius = 2.dp,
-                primaryLight = LightSource(
-                    position = LightPosition(lightX, lightY, -0.05f),
-                    color = Color.White,
-                    intensity = 1f,
-                ),
-                secondaryLight = LightSource(
-                    position = LightPosition(oppositeX, oppositeY, -0.5f),
-                    color = Color.White,
-                    intensity = 0.42f,
-                ),
-                dualPeak = true,
-            ),
-        )
-    }
 
     val tabsBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedDockBackdrop(backdrop, tabsBackdrop)
@@ -299,7 +274,6 @@ fun LiquidGlassDock(
                             pressProgress = pressProgress,
                         )
                     },
-                    highlight = { specularHighlight.copy(alpha = 0.75f) },
                     onDrawFront = {
                         drawRect(
                             brush = Brush.radialGradient(
