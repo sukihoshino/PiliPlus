@@ -109,13 +109,15 @@ fun LiquidGlassDock(
 
     var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
+    var dragDirection by remember { mutableFloatStateOf(0f) }
+    var dragSpeed by remember { mutableFloatStateOf(0f) }
     val pressProgress by animateFloatAsState(
         targetValue = if (isDragging || pressedIndex >= 0) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "nova-dock-press-progress",
     )
     val dragStretch by animateFloatAsState(
-        targetValue = if (isDragging) 0.055f else 0f,
+        targetValue = if (isDragging) 0.035f + dragSpeed * 0.10f else 0f,
         animationSpec = spring(dampingRatio = 0.48f, stiffness = 460f),
         label = "nova-dock-drag-stretch",
     )
@@ -124,7 +126,7 @@ fun LiquidGlassDock(
         if (!isDragging) dragPosition = selected.toFloat()
     }
 
-    val indicatorPosition by animateFloatAsState(
+    val settledIndicatorPosition by animateFloatAsState(
         targetValue = dragPosition,
         animationSpec = if (isDragging) {
             spring(dampingRatio = 0.92f, stiffness = 900f)
@@ -133,6 +135,8 @@ fun LiquidGlassDock(
         },
         label = "nova-liquid-dock-drag-position",
     )
+    // Track the finger directly while dragging; spring only after release.
+    val indicatorPosition = if (isDragging) dragPosition else settledIndicatorPosition
     val indicatorScale by animateFloatAsState(
         targetValue = if (isDragging) 1.075f else 1f,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
@@ -186,23 +190,30 @@ fun LiquidGlassDock(
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
                         isDragging = true
+                        dragDirection = 0f
+                        dragSpeed = 0f
                         dragPosition = (position.x / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         val logicalDelta = if (layoutDirection == LayoutDirection.Ltr) dragAmount else -dragAmount
+                        dragDirection = if (logicalDelta >= 0f) 1f else -1f
+                        dragSpeed = (abs(logicalDelta) / slotWidthPx * 2.4f).coerceIn(0f, 1f)
                         dragPosition = (dragPosition + logicalDelta / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onDragEnd = {
                         val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
                         isDragging = false
+                        dragSpeed = 0f
                         dragPosition = target.toFloat()
                         onSelectLatest(target)
                     },
                     onDragCancel = {
                         isDragging = false
+                        dragSpeed = 0f
+                        dragDirection = 0f
                         dragPosition = selected.toFloat()
                     },
                 )
@@ -315,6 +326,8 @@ fun LiquidGlassDock(
                             depthEffect = true,
                             chromaticAberration = 0.22f + 0.12f * pressProgress,
                             pressProgress = pressProgress,
+                            dragDirection = dragDirection,
+                            dragStrength = dragSpeed * if (isDragging) 1f else 0f,
                         )
                     },
                     onDrawFront = {
@@ -425,6 +438,8 @@ private fun BackdropEffectScope.liquidLens(
     depthEffect: Boolean = false,
     chromaticAberration: Float = 0f,
     pressProgress: Float = 0f,
+    dragDirection: Float = 0f,
+    dragStrength: Float = 0f,
 ) {
     if (!isRuntimeShaderSupported() || refractionHeight <= 0f || refractionAmount <= 0f) return
     if (padding < refractionAmount) padding = refractionAmount
@@ -442,6 +457,8 @@ private fun BackdropEffectScope.liquidLens(
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
         setFloatUniform("chromaticAberration", chromaticAberration)
         setFloatUniform("pressProgress", pressProgress)
+        setFloatUniform("dragDirection", dragDirection)
+        setFloatUniform("dragStrength", dragStrength)
     }
 }
 
@@ -454,6 +471,8 @@ uniform float refractionAmount;
 uniform float depthEffect;
 uniform float chromaticAberration;
 uniform float pressProgress;
+uniform float dragDirection;
+uniform float dragStrength;
 
 float roundedRectDistance(float2 p, float2 halfSize, float radius) {
     float2 q = abs(p) - (halfSize - float2(radius));
@@ -497,7 +516,10 @@ half4 main(float2 coord) {
     float pressureMask = (1.0 - smoothstep(0.02, 0.88, pressureRadius)) * pressProgress;
     float2 pressureDirection = normalize(centered + float2(0.001, 0.001));
     float2 pressureOffset = pressureDirection * refractionAmount * 0.34 * pressureMask;
-    float2 refractedCoord = coord + opticalNormal * displacement + pressureOffset;
+    // Directional shear makes scenery flow through the moving lens.
+    float flowMask = edge * (0.35 + 0.65 * (1.0 - abs(centered.y) / max(halfSize.y, 1.0)));
+    float2 flowOffset = float2(-dragDirection * dragStrength * refractionAmount * 0.62 * flowMask, 0.0);
+    float2 refractedCoord = coord + opticalNormal * displacement + pressureOffset + flowOffset;
     half4 result = content.eval(refractedCoord);
 
     // Sub-pixel red/blue separation gives a restrained glass fringe without an RGB glitch.
