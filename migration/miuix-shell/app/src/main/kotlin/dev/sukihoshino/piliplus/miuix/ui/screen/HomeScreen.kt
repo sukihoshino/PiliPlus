@@ -35,7 +35,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
-import dev.sukihoshino.piliplus.miuix.ui.components.HyperOsGlassCard
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusInfoRow
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusSectionTitle
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
@@ -125,7 +124,7 @@ fun HomeScreen(
 
 @Composable
 private fun WelcomeCard() {
-    HyperOsGlassCard(
+    PiliPlusCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PiliPlusUiTokens.HeroContentPadding,
         cornerRadius = 30.dp,
@@ -301,7 +300,7 @@ private fun ContinueWatchingCard() {
 
 @Composable
 private fun MigrationModulesCard() {
-    HyperOsGlassCard(
+    PiliPlusCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = 12.dp,
         cornerRadius = 24.dp,

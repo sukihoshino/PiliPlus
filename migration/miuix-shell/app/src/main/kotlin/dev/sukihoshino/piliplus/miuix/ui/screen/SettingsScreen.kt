@@ -61,7 +61,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
-import dev.sukihoshino.piliplus.miuix.ui.components.HyperOsGlassCard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
@@ -651,7 +650,7 @@ private fun UiModeSelector(
 private fun SettingsMigrationNotice(uiMode: AppUiMode) {
     val notice = "说明：当前已迁移设置分类、选项展示与本地保存。依赖原版 Bilibili API、账号、播放器或网络服务的选项，需等对应原生功能迁移后才会真正生效。"
     if (uiMode == AppUiMode.Miuix) {
-        HyperOsGlassCard(
+        PiliPlusCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = 14.dp,
             cornerRadius = 20.dp,
@@ -732,7 +731,7 @@ private fun SettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (uiMode == AppUiMode.Miuix) {
-        HyperOsGlassCard(
+        PiliPlusCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = 0.dp,
             cornerRadius = 24.dp,

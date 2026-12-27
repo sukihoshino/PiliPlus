@@ -68,8 +68,6 @@ import dev.sukihoshino.piliplus.miuix.ui.screen.SettingsScreen
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
-import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassDock
-import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassDockItem
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -78,6 +76,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -231,10 +232,26 @@ private fun MiuixShellLayer(
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val items = remember {
         listOf(
-            LiquidGlassDockItem(Icons.Rounded.Home, AppTab.Home.label),
-            LiquidGlassDockItem(Icons.Rounded.PlayArrow, AppTab.Dynamic.label),
-            LiquidGlassDockItem(Icons.Rounded.FavoriteBorder, AppTab.Following.label),
-            LiquidGlassDockItem(Icons.Rounded.Person, AppTab.Profile.label),
+            GlassNavigationItem(
+                icon = Icons.Rounded.Home,
+                label = AppTab.Home.label,
+                contentDescription = AppTab.Home.label,
+            ),
+            GlassNavigationItem(
+                icon = Icons.Rounded.PlayArrow,
+                label = AppTab.Dynamic.label,
+                contentDescription = AppTab.Dynamic.label,
+            ),
+            GlassNavigationItem(
+                icon = Icons.Rounded.FavoriteBorder,
+                label = AppTab.Following.label,
+                contentDescription = AppTab.Following.label,
+            ),
+            GlassNavigationItem(
+                icon = Icons.Rounded.Person,
+                label = AppTab.Profile.label,
+                contentDescription = AppTab.Profile.label,
+            ),
         )
     }
 
@@ -245,7 +262,6 @@ private fun MiuixShellLayer(
                 GlassTopAppBar(
                     title = pageTitle,
                     largeTitle = pageTitle,
-                    subtitle = "Xiaomi HyperOS 4 · 柔光玻璃",
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = true,
                     backdrop = backdrop,
@@ -256,16 +272,7 @@ private fun MiuixShellLayer(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(backdrop)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(
-                                MiuixTheme.colorScheme.surface,
-                                MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.16f),
-                                MiuixTheme.colorScheme.secondaryContainerVariant.copy(alpha = 0.20f),
-                                MiuixTheme.colorScheme.surface,
-                            ),
-                        ),
-                    ),
+                    .background(MiuixTheme.colorScheme.surface),
             ) {
                 MiuixPageContent(
                     selectedTab = selectedTab,
@@ -279,17 +286,21 @@ private fun MiuixShellLayer(
             }
         }
 
-        LiquidGlassDock(
+        GlassNavigationBar(
             items = items,
             selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
             onSelect = { index ->
                 onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
             },
             backdrop = backdrop,
+            indicatorColor = GlassNavigationBarDefaults.indicatorColor(),
+            indicatorPressedColor = GlassNavigationBarDefaults.indicatorPressedColor(),
+            selectedColor = MiuixTheme.colorScheme.primary,
+            unselectedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp),
+                .padding(horizontal = 18.dp),
         )
     }
 }

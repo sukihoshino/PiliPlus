@@ -2,28 +2,25 @@
 
 Two explicit visual targets are maintained by the persistent page-style switch.
 
-## miuix — Xiaomi HyperOS 4
+## miuix — Native Miuix
 
 Reference: Xiaomi's official HyperOS 4 design overview:
 - https://hyperos.mi.com/
 - https://www.mi.com/global/event/2026/hyperos-2026/
 
 Design pillars:
-- Soft Light Glass: translucent layers with restrained highlights, adapting to light/dark theme and ambient palette.
-- Environment-aware color: use Miuix Monet/system tones rather than fixed brand colors.
-- Light and depth: subtle gradient illumination, soft shadows, and thin glass rims; avoid hard outlines.
-- Fluid interaction: tap and selection states should react immediately; transitions should remain lightweight.
-- Floating framework: the top glass app bar and bottom glass navigation dock share a page Backdrop.
-- Mobile hierarchy: content remains immersive, with concise section headings and grouped preference cards.
+- Use the components and design tokens from [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix) as the source of truth; do not imitate the library with custom gradients or hand-built controls.
+- Environment-aware color: use Miuix Monet/system tones through `MiuixTheme` rather than fixed brand colors.
+- Use Miuix `GlassTopAppBar`, `GlassNavigationBar`, `Scaffold`, `Card`, and preference components for the corresponding roles.
+- Keep navigation interaction inside `GlassNavigationBar`; do not attach a second pointer/drag detector to the same bar. The component owns press feedback, pointer-following preview, release selection, cancellation and indicator settling.
+- Record the opaque page with `.layerBackdrop(backdrop)` and keep the glass navigation bar outside the recorded layer so it samples the actual page content.
+- Keep content immersive with consistent page gutters, Miuix surface colors and grouped preference rows.
 
 Implementation:
-- `HyperOsGlassCard` is the reusable soft-light surface for Miuix home and settings.
-- Miuix theme colors are the source of adaptive tints; do not hard-code Xiaomi brand colors.
-- Use the actual Miuix Glass components for backdrop blur and the dock rather than blurring text or content layers.
-- Record the page layer with `.layerBackdrop(backdrop)` and place the dock as a sibling overlay above the Scaffold so it samples live page content, not a flat surface.
-- Build the dock from three independently sampled layers: the background capsule, an off-screen tab-content backdrop, and the selected refraction lens. Keep the selected lens outside the tab layer so it refracts both the page and the tab icons.
-- Use Miuix backdrop blur/vibrancy, a 24 dp convex capsule refraction, a separate dispersive selection lens, dual-source specular highlights driven by device tilt, touch-position glow, and velocity-aware spring deformation.
-- Keep scrollable pages at least 112 dp of trailing content padding so the final item can be brought above the floating dock.
+- `PiliPlusCard` delegates to Miuix `Card`; keep page cards and preference rows on the library's native surfaces.
+- `GlassTopAppBar` and `GlassNavigationBar` sample the same page `Backdrop`; the navigation component stays outside the recorded page layer.
+- Do not reimplement the navigation indicator or its gesture state locally. Use the official component defaults for press fill, press scale, drag preview and spring settling.
+- Keep scrollable pages at least 112 dp of trailing content padding so the final item can be brought above the floating navigation bar.
 - Keep content readable in both dark and light themes. Translucency is never a substitute for contrast.
 
 ## material — Native Android 17
