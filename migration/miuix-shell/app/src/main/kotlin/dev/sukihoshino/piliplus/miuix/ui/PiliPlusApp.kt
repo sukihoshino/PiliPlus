@@ -68,6 +68,8 @@ import dev.sukihoshino.piliplus.miuix.ui.screen.SettingsScreen
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
+import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassDock
+import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassDockItem
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -76,11 +78,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
-import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -90,6 +87,10 @@ fun PiliPlusApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Home) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var settingsOverlayVisible by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showSettings) {
+        if (!showSettings) settingsOverlayVisible = false
+    }
     val handleBack = {
         when {
             showSettings -> showSettings = false
@@ -101,6 +102,8 @@ fun PiliPlusApp(
         AppUiMode.Miuix -> MiuixPiliPlusShell(
             selectedTab = selectedTab,
             showSettings = showSettings,
+            settingsOverlayVisible = settingsOverlayVisible,
+            onSettingsOverlayVisibilityChange = { settingsOverlayVisible = it },
             onSelectTab = {
                 selectedTab = it
                 showSettings = false
@@ -127,6 +130,8 @@ fun PiliPlusApp(
 private fun MiuixPiliPlusShell(
     selectedTab: AppTab,
     showSettings: Boolean,
+    settingsOverlayVisible: Boolean,
+    onSettingsOverlayVisibilityChange: (Boolean) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
@@ -179,6 +184,8 @@ private fun MiuixPiliPlusShell(
                 onSelectTab = onSelectTab,
                 onOpenSettings = onOpenSettings,
                 onSettingsDetailChanged = {},
+                settingsOverlayVisible = false,
+                onSettingsOverlayVisibilityChange = {},
                 onUiModeChange = onUiModeChange,
                 modifier = Modifier
                     .fillMaxSize()
@@ -200,6 +207,8 @@ private fun MiuixPiliPlusShell(
             onSelectTab = onSelectTab,
             onOpenSettings = onOpenSettings,
             onSettingsDetailChanged = { settingsDetailOpen = it },
+            settingsOverlayVisible = settingsOverlayVisible,
+            onSettingsOverlayVisibilityChange = onSettingsOverlayVisibilityChange,
             onUiModeChange = onUiModeChange,
             modifier = Modifier
                 .fillMaxSize()
@@ -224,6 +233,8 @@ private fun MiuixShellLayer(
     onSelectTab: (AppTab) -> Unit,
     onOpenSettings: () -> Unit,
     onSettingsDetailChanged: (Boolean) -> Unit,
+    settingsOverlayVisible: Boolean,
+    onSettingsOverlayVisibilityChange: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -232,29 +243,28 @@ private fun MiuixShellLayer(
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val items = remember {
         listOf(
-            GlassNavigationItem(
+            LiquidGlassDockItem(
                 icon = Icons.Rounded.Home,
                 label = AppTab.Home.label,
                 contentDescription = AppTab.Home.label,
             ),
-            GlassNavigationItem(
+            LiquidGlassDockItem(
                 icon = Icons.Rounded.PlayArrow,
                 label = AppTab.Dynamic.label,
                 contentDescription = AppTab.Dynamic.label,
             ),
-            GlassNavigationItem(
+            LiquidGlassDockItem(
                 icon = Icons.Rounded.FavoriteBorder,
                 label = AppTab.Following.label,
                 contentDescription = AppTab.Following.label,
             ),
-            GlassNavigationItem(
+            LiquidGlassDockItem(
                 icon = Icons.Rounded.Person,
                 label = AppTab.Profile.label,
                 contentDescription = AppTab.Profile.label,
             ),
         )
     }
-
     Box(modifier = modifier.fillMaxSize()) {
         MiuixScaffold(
             modifier = Modifier.fillMaxSize(),
@@ -281,27 +291,26 @@ private fun MiuixShellLayer(
                     scrollBehavior = scrollBehavior,
                     onOpenSettings = onOpenSettings,
                     onSettingsDetailChanged = onSettingsDetailChanged,
+                    onOverlayVisibilityChanged = onSettingsOverlayVisibilityChange,
                     onUiModeChange = onUiModeChange,
                 )
             }
         }
 
-        GlassNavigationBar(
-            items = items,
-            selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
-            onSelect = { index ->
-                onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
-            },
-            backdrop = backdrop,
-            indicatorColor = GlassNavigationBarDefaults.indicatorColor(),
-            indicatorPressedColor = GlassNavigationBarDefaults.indicatorPressedColor(),
-            selectedColor = MiuixTheme.colorScheme.primary,
-            unselectedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-        )
+        if (!settingsOverlayVisible) {
+            LiquidGlassDock(
+                items = items,
+                selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
+                onSelect = { index ->
+                    onSelectTab(AppTab.entries.getOrElse(index) { AppTab.Home })
+                },
+                backdrop = backdrop,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+            )
+        }
     }
 }
 
@@ -313,6 +322,7 @@ private fun MiuixPageContent(
     scrollBehavior: ScrollBehavior,
     onOpenSettings: () -> Unit,
     onSettingsDetailChanged: (Boolean) -> Unit,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
     when {
@@ -320,6 +330,7 @@ private fun MiuixPageContent(
             uiMode = AppUiMode.Miuix,
             onUiModeChange = onUiModeChange,
             onCategoryDetailChanged = onSettingsDetailChanged,
+            onOverlayVisibilityChanged = onOverlayVisibilityChanged,
             modifier = modifier,
         )
         selectedTab == AppTab.Home -> HomeScreen(modifier = modifier, scrollBehavior = scrollBehavior)
