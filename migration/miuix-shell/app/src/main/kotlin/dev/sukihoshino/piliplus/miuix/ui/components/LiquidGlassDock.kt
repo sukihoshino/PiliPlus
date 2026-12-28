@@ -1,6 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,20 +33,22 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -55,6 +59,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class LiquidGlassDockItem(
@@ -64,10 +69,14 @@ data class LiquidGlassDockItem(
 )
 
 /**
- * Floating Miuix glass dock, following SukiSU Nova's current GlassDockMiuix:
- * one native glassPanel samples the page backdrop; the moving selection is a separate
- * translucent indicator. Tab glyphs are drawn only once, above the glass, so the lens
- * cannot refract a second copy of the selected label into a ghost image.
+ * Floating Miuix glass dock.
+ *
+ * The page is sampled once by the outer glassPanel. The selected capsule is intentionally
+ * kept as a single indicator surface: a second backdrop capture for its icons caused ghosted
+ * glyphs and doubled refraction near the bottom edge.
+ *
+ * The indicator follows SukiSU Nova's elastic-edge interaction model: while dragging, its
+ * trailing edge stretches behind the finger and both edges spring into the next destination.
  */
 @Composable
 fun LiquidGlassDock(
@@ -79,6 +88,7 @@ fun LiquidGlassDock(
 ) {
     if (items.isEmpty()) return
 
+    val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val surfaceColor = MiuixTheme.colorScheme.surfaceContainer
     val selectedColor = MiuixTheme.colorScheme.primary
@@ -89,27 +99,77 @@ fun LiquidGlassDock(
     val capsuleShape = remember { RoundedCornerShape(percent = 50) }
     val selected = selectedIndex.coerceIn(0, items.lastIndex)
     val onSelectLatest by rememberUpdatedState(onSelect)
+    val animationScope = rememberCoroutineScope()
 
-    var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
     var pressedIndex by remember { mutableIntStateOf(-1) }
+    var previewIndex by remember { mutableIntStateOf(selected) }
+    var dragBaseLeft by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(selected, items.size) {
-        if (!isDragging) dragPosition = selected.toFloat()
+    val indicatorLeft = remember { Animatable(0f) }
+    val indicatorRight = remember { Animatable(0f) }
+
+    val horizontalInsetPx = with(density) { 4.dp.toPx() }
+    val indicatorSideGapPx = with(density) { 8.dp.toPx() }
+    val availableWidthPx = with(density) { maxWidth.toPx() }
+    val slotWidthPx = (availableWidthPx / items.size).coerceAtLeast(1f)
+    val indicatorBaseWidthPx = (slotWidthPx - indicatorSideGapPx).coerceAtLeast(0f)
+    val minIndicatorLeft = horizontalInsetPx
+    val maxIndicatorLeft =
+        (availableWidthPx - horizontalInsetPx - indicatorBaseWidthPx).coerceAtLeast(minIndicatorLeft)
+    val maxIndicatorRight = (availableWidthPx - horizontalInsetPx).coerceAtLeast(minIndicatorLeft)
+
+    fun animateIndicator(
+        targetLeft: Float,
+        targetRight: Float,
+        stiffness: Float = 720f,
+        dampingRatio: Float = 0.86f,
+    ) {
+        val leftTarget = targetLeft.coerceIn(minIndicatorLeft, maxIndicatorLeft)
+        val rightTarget = targetRight.coerceIn(
+            (leftTarget + indicatorBaseWidthPx).coerceAtMost(maxIndicatorRight),
+            maxIndicatorRight,
+        )
+        animationScope.launch {
+            indicatorLeft.animateTo(
+                leftTarget,
+                spring(dampingRatio = dampingRatio, stiffness = stiffness),
+            )
+        }
+        animationScope.launch {
+            indicatorRight.animateTo(
+                rightTarget,
+                spring(dampingRatio = dampingRatio, stiffness = stiffness),
+            )
+        }
     }
 
-    val settledPosition by animateFloatAsState(
-        targetValue = dragPosition,
-        animationSpec = if (isDragging) {
-            spring(dampingRatio = 0.92f, stiffness = 900f)
-        } else {
-            spring(dampingRatio = 0.72f, stiffness = 520f)
-        },
-        label = "miuix-glass-dock-position",
-    )
-    val indicatorPosition = if (isDragging) dragPosition else settledPosition
-    val activeIndex = indicatorPosition.roundToInt().coerceIn(0, items.lastIndex)
+    LaunchedEffect(selected, items.size, maxWidth, isDragging, pressedIndex) {
+        if (isDragging || pressedIndex >= 0) return@LaunchedEffect
 
+        val targetLeft = minIndicatorLeft + selected * slotWidthPx
+        val targetRight = targetLeft + indicatorBaseWidthPx
+        previewIndex = selected
+        dragBaseLeft = targetLeft
+
+        if (indicatorRight.value <= indicatorLeft.value) {
+            indicatorLeft.snapTo(targetLeft)
+            indicatorRight.snapTo(targetRight)
+        } else {
+            launch {
+                indicatorLeft.animateTo(
+                    targetLeft,
+                    spring(dampingRatio = 0.78f, stiffness = 520f),
+                )
+            }
+            indicatorRight.animateTo(
+                targetRight,
+                spring(dampingRatio = 0.78f, stiffness = 520f),
+            )
+        }
+    }
+
+    val activeIndex = if (isDragging || pressedIndex >= 0) previewIndex else selected
     val indicatorRest = GlassNavigationBarDefaults.indicatorColor()
     val indicatorPressed = GlassNavigationBarDefaults.indicatorPressedColor()
     val indicatorFill by animateColorAsState(
@@ -118,11 +178,15 @@ fun LiquidGlassDock(
         label = "miuix-glass-dock-indicator",
     )
     val indicatorScale by animateFloatAsState(
-        targetValue = if (pressedIndex >= 0 || isDragging) 0.97f else 1f,
+        targetValue = if (pressedIndex >= 0) 0.965f else 1f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 560f),
         label = "miuix-glass-dock-press-scale",
     )
 
+    val indicatorLeftDp = with(density) { indicatorLeft.value.toDp() }
+    val indicatorWidthDp = with(density) {
+        (indicatorRight.value - indicatorLeft.value).coerceAtLeast(0f).toDp()
+    }
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPadding = if (bottomInset != 0.dp) 8.dp + bottomInset else 28.dp
 
@@ -148,8 +212,7 @@ fun LiquidGlassDock(
                     null
                 },
             )
-            .pointerInput(items.size, layoutDirection) {
-                val slotWidthPx = (size.width.toFloat() / items.size).coerceAtLeast(1f)
+            .pointerInput(items.size, layoutDirection, availableWidthPx, slotWidthPx) {
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
                         val logicalX = if (layoutDirection == LayoutDirection.Ltr) {
@@ -157,9 +220,18 @@ fun LiquidGlassDock(
                         } else {
                             size.width - position.x
                         }
+                        val index = ((logicalX / slotWidthPx).toInt())
+                            .coerceIn(0, items.lastIndex)
+                        dragBaseLeft = minIndicatorLeft + index * slotWidthPx
+                        previewIndex = index
+                        pressedIndex = index
                         isDragging = true
-                        dragPosition = (logicalX / slotWidthPx)
-                            .coerceIn(0f, items.lastIndex.toFloat())
+                        animateIndicator(
+                            dragBaseLeft,
+                            dragBaseLeft + indicatorBaseWidthPx,
+                            stiffness = 980f,
+                            dampingRatio = 0.78f,
+                        )
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
@@ -168,34 +240,60 @@ fun LiquidGlassDock(
                         } else {
                             -dragAmount
                         }
-                        dragPosition = (dragPosition + logicalDelta / slotWidthPx)
-                            .coerceIn(0f, items.lastIndex.toFloat())
+
+                        dragBaseLeft = (dragBaseLeft + logicalDelta)
+                            .coerceIn(minIndicatorLeft, maxIndicatorLeft)
+
+                        val nextIndex = ((dragBaseLeft - minIndicatorLeft) / slotWidthPx)
+                            .roundToInt()
+                            .coerceIn(0, items.lastIndex)
+                        val changedItem = nextIndex != previewIndex
+                        previewIndex = nextIndex
+                        pressedIndex = nextIndex
+
+                        // Stretch only the trailing edge. When the finger crosses into a new
+                        // destination, release the stretch and spring the capsule into that slot.
+                        val trail = if (changedItem) {
+                            0f
+                        } else {
+                            (abs(logicalDelta) * 4f).coerceAtMost(60f)
+                        }
+                        val targetLeft = if (logicalDelta > 0f) {
+                            dragBaseLeft - trail
+                        } else {
+                            dragBaseLeft
+                        }
+                        val targetRight = if (logicalDelta < 0f) {
+                            dragBaseLeft + indicatorBaseWidthPx + trail
+                        } else {
+                            dragBaseLeft + indicatorBaseWidthPx
+                        }
+                        animateIndicator(
+                            targetLeft.coerceAtLeast(minIndicatorLeft),
+                            targetRight.coerceAtMost(maxIndicatorRight),
+                            stiffness = if (changedItem) 900f else 1400f,
+                            dampingRatio = if (changedItem) 0.80f else 0.94f,
+                        )
                     },
                     onDragEnd = {
-                        val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
+                        val target = previewIndex.coerceIn(0, items.lastIndex)
                         isDragging = false
-                        dragPosition = target.toFloat()
+                        pressedIndex = -1
                         onSelectLatest(target)
                     },
                     onDragCancel = {
                         isDragging = false
-                        dragPosition = selected.toFloat()
+                        pressedIndex = -1
+                        previewIndex = selected
                     },
                 )
             },
     ) {
-        val slotWidth = maxWidth / items.size
-        val indicatorX = slotWidth * indicatorPosition + 4.dp
-        val indicatorWidth = (slotWidth - 8.dp).coerceAtLeast(0.dp)
-
-        // This indicator is deliberately not another backdrop layer. The outer glassPanel
-        // already provides the page refraction; a second icon/text capture produced duplicate
-        // glyphs at the bottom edge of the moving lens.
-        androidx.compose.foundation.layout.Box(
+        Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = indicatorX)
-                .width(indicatorWidth)
+                .offset(x = indicatorLeftDp)
+                .width(indicatorWidthDp)
                 .height(56.dp)
                 .graphicsLayer {
                     scaleX = indicatorScale
@@ -214,11 +312,19 @@ fun LiquidGlassDock(
             items.forEachIndexed { index, item ->
                 val interaction = remember(index) { MutableInteractionSource() }
                 val isPressed by interaction.collectIsPressedAsState()
-                LaunchedEffect(isPressed, index) {
-                    if (isPressed) {
+
+                LaunchedEffect(isPressed, index, isDragging) {
+                    if (isPressed && !isDragging) {
                         pressedIndex = index
-                        dragPosition = index.toFloat()
-                    } else if (pressedIndex == index) {
+                        previewIndex = index
+                        val targetLeft = minIndicatorLeft + index * slotWidthPx
+                        animateIndicator(
+                            targetLeft,
+                            targetLeft + indicatorBaseWidthPx,
+                            stiffness = 900f,
+                            dampingRatio = 0.78f,
+                        )
+                    } else if (!isPressed && pressedIndex == index && !isDragging) {
                         pressedIndex = -1
                     }
                 }
