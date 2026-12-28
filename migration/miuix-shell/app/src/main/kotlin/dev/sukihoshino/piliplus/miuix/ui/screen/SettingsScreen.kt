@@ -379,6 +379,7 @@ fun SettingsScreen(
     uiMode: AppUiMode,
     onUiModeChange: (AppUiMode) -> Unit,
     onCategoryDetailChanged: (Boolean) -> Unit,
+    onOverlayVisibilityChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
@@ -445,14 +446,6 @@ fun SettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    if (backGestureActive) {
-                        if (uiMode == AppUiMode.Miuix) MiuixTheme.colorScheme.surface
-                        else MaterialTheme.colorScheme.background
-                    } else {
-                        Color.Transparent
-                    },
-                )
                 .graphicsLayer {
                     translationX = widthPx * p * backSwipeDirection
                     scaleX = 1f - 0.012f * p
@@ -481,6 +474,7 @@ fun SettingsScreen(
                         onCategoryDetailChanged(false)
                     },
                     onUiModeChange = onUiModeChange,
+                    onOverlayVisibilityChanged = onOverlayVisibilityChanged,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -534,6 +528,7 @@ private fun SettingsCategoryContent(
     uiMode: AppUiMode,
     onBack: () -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -571,7 +566,11 @@ private fun SettingsCategoryContent(
         item {
             SettingsCard(uiMode = uiMode) {
                 category.entries.forEachIndexed { index, entry ->
-                    SettingEntryRow(entry = entry, uiMode = uiMode)
+                    SettingEntryRow(
+                        entry = entry,
+                        uiMode = uiMode,
+                        onOverlayVisibilityChanged = onOverlayVisibilityChanged,
+                    )
                     if (index != category.entries.lastIndex) {
                         if (uiMode == AppUiMode.Miuix) {
                             Box(
@@ -748,11 +747,15 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun SettingEntryRow(entry: SettingEntry, uiMode: AppUiMode) {
+private fun SettingEntryRow(
+    entry: SettingEntry,
+    uiMode: AppUiMode,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
     when (entry) {
         is SettingEntry.Toggle -> ToggleSettingRow(entry, uiMode)
-        is SettingEntry.Choice -> ChoiceSettingRow(entry, uiMode)
-        is SettingEntry.Action -> ActionSettingRow(entry, uiMode)
+        is SettingEntry.Choice -> ChoiceSettingRow(entry, uiMode, onOverlayVisibilityChanged)
+        is SettingEntry.Action -> ActionSettingRow(entry, uiMode, onOverlayVisibilityChanged)
     }
 }
 
@@ -798,7 +801,11 @@ private fun ToggleSettingRow(entry: SettingEntry.Toggle, uiMode: AppUiMode) {
 }
 
 @Composable
-private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
+private fun ChoiceSettingRow(
+    entry: SettingEntry.Choice,
+    uiMode: AppUiMode,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     var selected by remember(entry.key) {
         mutableStateOf(NativeSettingsStore.getString(context, entry.key, entry.defaultValue))
@@ -816,11 +823,20 @@ private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            onExpandedChange = onOverlayVisibilityChanged,
         )
     } else {
         var showDialog by rememberSaveable(entry.key) { mutableStateOf(false) }
+        val openDialog = {
+            showDialog = true
+            onOverlayVisibilityChanged(true)
+        }
+        val closeDialog = {
+            showDialog = false
+            onOverlayVisibilityChanged(false)
+        }
         Row(
-            modifier = Modifier.fillMaxWidth().clickable { showDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clickable { openDialog() }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -829,13 +845,13 @@ private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            TextButton(onClick = { showDialog = true }) {
+            TextButton(onClick = { openDialog() }) {
                 Text(selected, color = MaterialTheme.colorScheme.primary)
             }
         }
         if (showDialog) {
             AlertDialog(
-                onDismissRequest = { showDialog = false },
+                onDismissRequest = { closeDialog() },
                 title = { Text(entry.title) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -844,7 +860,7 @@ private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
                                 onClick = {
                                     selected = option
                                     NativeSettingsStore.putString(context, entry.key, option)
-                                    showDialog = false
+                                    closeDialog()
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -854,7 +870,7 @@ private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showDialog = false }) { Text("关闭") }
+                    TextButton(onClick = { closeDialog() }) { Text("关闭") }
                 },
             )
         }
@@ -862,33 +878,45 @@ private fun ChoiceSettingRow(entry: SettingEntry.Choice, uiMode: AppUiMode) {
 }
 
 @Composable
-private fun ActionSettingRow(entry: SettingEntry.Action, uiMode: AppUiMode) {
+private fun ActionSettingRow(
+    entry: SettingEntry.Action,
+    uiMode: AppUiMode,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
     var showDialog by rememberSaveable(entry.title) { mutableStateOf(false) }
+    val openDialog = {
+        showDialog = true
+        onOverlayVisibilityChanged(true)
+    }
+    val closeDialog = {
+        showDialog = false
+        onOverlayVisibilityChanged(false)
+    }
     val explanation = (entry.description ?: "该入口已从原版设置迁移。") +
         "\n\n此原生迁移阶段尚未接入对应的原版服务或账号逻辑。"
     if (uiMode == AppUiMode.Miuix) {
         ArrowPreference(
             title = entry.title,
             summary = entry.description,
-            onClick = { showDialog = true },
+            onClick = { openDialog() },
             holdDownState = showDialog,
         )
         OverlayDialog(
             show = showDialog,
             title = entry.title,
             summary = explanation,
-            onDismissRequest = { showDialog = false },
+            onDismissRequest = { closeDialog() },
         ) {
             MiuixTextButton(
                 text = "知道了",
-                onClick = { showDialog = false },
+                onClick = { closeDialog() },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
     } else {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable { showDialog = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clickable { openDialog() }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -897,15 +925,15 @@ private fun ActionSettingRow(entry: SettingEntry.Action, uiMode: AppUiMode) {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            TextButton(onClick = { showDialog = true }) { Text("详情") }
+            TextButton(onClick = { openDialog() }) { Text("详情") }
         }
         if (showDialog) {
             AlertDialog(
-                onDismissRequest = { showDialog = false },
+                onDismissRequest = { closeDialog() },
                 title = { Text(entry.title) },
                 text = { Text(explanation) },
                 confirmButton = {
-                    TextButton(onClick = { showDialog = false }) { Text("知道了") }
+                    TextButton(onClick = { closeDialog() }) { Text("知道了") }
                 },
             )
         }
