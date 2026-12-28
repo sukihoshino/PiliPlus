@@ -188,6 +188,7 @@ private fun MiuixPiliPlusShell(
                 onSettingsDetailChanged = {},
                 settingsOverlayVisible = false,
                 onSettingsOverlayVisibilityChange = {},
+                showDock = false,
                 onUiModeChange = onUiModeChange,
                 modifier = Modifier
                     .fillMaxSize()
@@ -237,6 +238,7 @@ private fun MiuixShellLayer(
     onSettingsDetailChanged: (Boolean) -> Unit,
     settingsOverlayVisible: Boolean,
     onSettingsOverlayVisibilityChange: (Boolean) -> Unit,
+    showDock: Boolean = true,
     onUiModeChange: (AppUiMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -299,7 +301,7 @@ private fun MiuixShellLayer(
             }
         }
 
-        if (!settingsOverlayVisible) {
+        if (showDock && !settingsOverlayVisible) {
             LiquidGlassDock(
                 items = items,
                 selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
