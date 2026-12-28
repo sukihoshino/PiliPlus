@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -105,13 +106,14 @@ fun LiquidGlassDock(
     var pressedIndex by remember { mutableIntStateOf(-1) }
     var previewIndex by remember { mutableIntStateOf(selected) }
     var dragBaseLeft by remember { mutableFloatStateOf(0f) }
+    var barWidthPx by remember { mutableIntStateOf(0) }
 
     val indicatorLeft = remember { Animatable(0f) }
     val indicatorRight = remember { Animatable(0f) }
 
     val horizontalInsetPx = with(density) { 4.dp.toPx() }
     val indicatorSideGapPx = with(density) { 8.dp.toPx() }
-    val availableWidthPx = with(density) { maxWidth.toPx() }
+    val availableWidthPx = barWidthPx.toFloat()
     val slotWidthPx = (availableWidthPx / items.size).coerceAtLeast(1f)
     val indicatorBaseWidthPx = (slotWidthPx - indicatorSideGapPx).coerceAtLeast(0f)
     val minIndicatorLeft = horizontalInsetPx
@@ -126,10 +128,7 @@ fun LiquidGlassDock(
         dampingRatio: Float = 0.86f,
     ) {
         val leftTarget = targetLeft.coerceIn(minIndicatorLeft, maxIndicatorLeft)
-        val rightTarget = targetRight.coerceIn(
-            (leftTarget + indicatorBaseWidthPx).coerceAtMost(maxIndicatorRight),
-            maxIndicatorRight,
-        )
+        val rightTarget = targetRight.coerceIn(leftTarget, maxIndicatorRight)
         animationScope.launch {
             indicatorLeft.animateTo(
                 leftTarget,
@@ -144,7 +143,7 @@ fun LiquidGlassDock(
         }
     }
 
-    LaunchedEffect(selected, items.size, maxWidth, isDragging, pressedIndex) {
+    LaunchedEffect(selected, items.size, barWidthPx, isDragging, pressedIndex) {
         if (isDragging || pressedIndex >= 0) return@LaunchedEffect
 
         val targetLeft = minIndicatorLeft + selected * slotWidthPx
@@ -212,6 +211,7 @@ fun LiquidGlassDock(
                     null
                 },
             )
+            .onSizeChanged { barWidthPx = it.width }
             .pointerInput(items.size, layoutDirection, availableWidthPx, slotWidthPx) {
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
