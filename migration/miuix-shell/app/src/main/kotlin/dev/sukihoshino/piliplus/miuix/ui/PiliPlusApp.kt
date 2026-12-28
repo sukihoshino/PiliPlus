@@ -115,6 +115,8 @@ fun PiliPlusApp(
         AppUiMode.Material -> MaterialPiliPlusShell(
             selectedTab = selectedTab,
             showSettings = showSettings,
+            settingsOverlayVisible = settingsOverlayVisible,
+            onSettingsOverlayVisibilityChange = { settingsOverlayVisible = it },
             onSelectTab = {
                 selectedTab = it
                 showSettings = false
@@ -401,6 +403,8 @@ private data class MaterialNavItem(
 private fun MaterialPiliPlusShell(
     selectedTab: AppTab,
     showSettings: Boolean,
+    settingsOverlayVisible: Boolean,
+    onSettingsOverlayVisibilityChange: (Boolean) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
@@ -450,6 +454,8 @@ private fun MaterialPiliPlusShell(
                 onSelectTab = onSelectTab,
                 onOpenSettings = onOpenSettings,
                 onSettingsDetailChanged = {},
+                settingsOverlayVisible = false,
+                onSettingsOverlayVisibilityChange = {},
                 onUiModeChange = onUiModeChange,
                 modifier = Modifier
                     .fillMaxSize()
@@ -468,6 +474,8 @@ private fun MaterialPiliPlusShell(
             onSelectTab = onSelectTab,
             onOpenSettings = onOpenSettings,
             onSettingsDetailChanged = { settingsDetailOpen = it },
+            settingsOverlayVisible = settingsOverlayVisible,
+            onSettingsOverlayVisibilityChange = onSettingsOverlayVisibilityChange,
             onUiModeChange = onUiModeChange,
             modifier = Modifier
                 .fillMaxSize()
@@ -487,6 +495,8 @@ private fun MaterialShellLayer(
     onSelectTab: (AppTab) -> Unit,
     onOpenSettings: () -> Unit,
     onSettingsDetailChanged: (Boolean) -> Unit,
+    settingsOverlayVisible: Boolean,
+    onSettingsOverlayVisibilityChange: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -518,7 +528,7 @@ private fun MaterialShellLayer(
             }
         },
         bottomBar = {
-            NavigationBar {
+            if (!settingsOverlayVisible) NavigationBar {
                 navItems.forEach { item ->
                     NavigationBarItem(
                         selected = selectedTab == item.tab,
@@ -536,6 +546,7 @@ private fun MaterialShellLayer(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             onOpenSettings = onOpenSettings,
             onSettingsDetailChanged = onSettingsDetailChanged,
+            onOverlayVisibilityChanged = onSettingsOverlayVisibilityChange,
             onUiModeChange = onUiModeChange,
         )
     }
@@ -548,6 +559,7 @@ private fun MaterialPageContent(
     modifier: Modifier,
     onOpenSettings: () -> Unit,
     onSettingsDetailChanged: (Boolean) -> Unit,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
     when {
@@ -555,6 +567,7 @@ private fun MaterialPageContent(
             uiMode = AppUiMode.Material,
             onUiModeChange = onUiModeChange,
             onCategoryDetailChanged = onSettingsDetailChanged,
+            onOverlayVisibilityChanged = onOverlayVisibilityChanged,
             modifier = modifier,
         )
         selectedTab == AppTab.Home -> MaterialHomeScreen(modifier)
