@@ -321,7 +321,9 @@ fun LiquidGlassDock(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = indicatorX)
+                // Keep the backdrop node at a fixed layout position while moving only its
+                // composited layer. Relayout on every pointer delta invalidates backdrop
+                // coordinates and can make the glass briefly disappear during fast drags.
                 .width((slotWidth - 8.dp).coerceAtLeast(0.dp))
                 .height(56.dp)
                 .drawBackdrop(
@@ -374,6 +376,10 @@ fun LiquidGlassDock(
                     },
                 )
                 .graphicsLayer {
+                    // Read drag state inside the layer block so pointer movement updates
+                    // translation without recomposing/repositioning the backdrop capture.
+                    val position = if (isDragging) dragPosition else settledIndicatorPosition
+                    translationX = slotWidthPx * position + with(density) { 4.dp.toPx() }
                     scaleX = indicatorScale
                     scaleY = indicatorScale
                 },
