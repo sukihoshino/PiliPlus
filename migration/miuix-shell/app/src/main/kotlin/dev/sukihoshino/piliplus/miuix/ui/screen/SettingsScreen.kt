@@ -379,6 +379,7 @@ fun SettingsScreen(
     uiMode: AppUiMode,
     onUiModeChange: (AppUiMode) -> Unit,
     onCategoryDetailChanged: (Boolean) -> Unit,
+    onBackGestureProgress: (Float, Float) -> Unit = { _, _ -> },
     onOverlayVisibilityChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -394,6 +395,7 @@ fun SettingsScreen(
             events.collect { event ->
                 backSwipeDirection = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
                 backProgress.snapTo(event.progress)
+                onBackGestureProgress(event.progress, backSwipeDirection)
             }
             backProgress.animateTo(1f, tween(durationMillis = if (uiMode == AppUiMode.Miuix) 140 else 170))
             selectedCategory = null
@@ -412,6 +414,7 @@ fun SettingsScreen(
         } finally {
             backGestureActive = false
             backProgress.snapTo(0f)
+            onBackGestureProgress(0f, backSwipeDirection)
         }
     }
 
