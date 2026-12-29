@@ -134,7 +134,9 @@ fun LiquidGlassDock(
     )
 
     LaunchedEffect(selected, items.size) {
-        if (!isDragging) dragPosition = selected.toFloat()
+        // External tab changes (back navigation / parent state updates) are authoritative.
+        // Do not leave the glass lens at an older drag position.
+        dragPosition = selected.toFloat()
     }
 
     val settledIndicatorPosition by animateFloatAsState(
@@ -248,7 +250,10 @@ fun LiquidGlassDock(
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
         val activeIndex = indicatorPosition.roundToInt().coerceIn(0, items.lastIndex)
-        val indicatorX = slotWidth * indicatorPosition + 4.dp
+        // Match the Row's horizontal 4.dp inset exactly so the moving lens stays
+        // centered beneath the same tab whose tint is selected.
+        val indicatorSlotWidth = (maxWidth - 8.dp) / items.size
+        val indicatorX = indicatorSlotWidth * indicatorPosition + 4.dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -324,7 +329,7 @@ fun LiquidGlassDock(
                 // Keep the backdrop node at a fixed layout position while moving only its
                 // composited layer. Relayout on every pointer delta invalidates backdrop
                 // coordinates and can make the glass briefly disappear during fast drags.
-                .width((slotWidth - 8.dp).coerceAtLeast(0.dp))
+                .width(indicatorSlotWidth.coerceAtLeast(0.dp))
                 .height(56.dp)
                 .drawBackdrop(
                     backdrop = backdrop,
@@ -375,11 +380,8 @@ fun LiquidGlassDock(
                         scaleY = 1f - 0.052f * pressProgress - squeeze * 0.25f - velocity * 0.28f
                     },
                 )
+                .offset(x = indicatorX)
                 .graphicsLayer {
-                    // Read drag state inside the layer block so pointer movement updates
-                    // translation without recomposing/repositioning the backdrop capture.
-                    val position = if (isDragging) dragPosition else settledIndicatorPosition
-                    translationX = slotWidthPx * position + with(density) { 4.dp.toPx() }
                     scaleX = indicatorScale
                     scaleY = indicatorScale
                 },
