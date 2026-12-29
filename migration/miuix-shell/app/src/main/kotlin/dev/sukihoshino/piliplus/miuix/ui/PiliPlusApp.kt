@@ -243,6 +243,8 @@ private fun MiuixShellLayer(
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    var settingsBackProgress by remember { mutableFloatStateOf(0f) }
+    var settingsBackDirection by remember { mutableFloatStateOf(1f) }
     val pageTitle = if (showSettings) "设置" else selectedTab.title
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val items = remember {
@@ -269,7 +271,8 @@ private fun MiuixShellLayer(
             ),
         )
     }
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val shellWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
         MiuixScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -295,6 +298,10 @@ private fun MiuixShellLayer(
                     scrollBehavior = scrollBehavior,
                     onOpenSettings = onOpenSettings,
                     onSettingsDetailChanged = onSettingsDetailChanged,
+                    onBackGestureProgress = { progress, direction ->
+                        settingsBackProgress = progress
+                        settingsBackDirection = direction
+                    },
                     onOverlayVisibilityChanged = onSettingsOverlayVisibilityChange,
                     onUiModeChange = onUiModeChange,
                 )
@@ -312,7 +319,16 @@ private fun MiuixShellLayer(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 18.dp)
+                    .graphicsLayer {
+                        // The dock is a sibling of SettingsScreen's page layers.
+                        // Mirror the detail-page predictive-back transform so the
+                        // glass capsule and lens travel with the page instead of
+                        // appearing pinned to the physical bottom edge.
+                        translationX = shellWidthPx * settingsBackProgress * settingsBackDirection
+                        scaleX = 1f - 0.012f * settingsBackProgress
+                        scaleY = 1f - 0.012f * settingsBackProgress
+                    },
             )
         }
     }
@@ -326,6 +342,7 @@ private fun MiuixPageContent(
     scrollBehavior: ScrollBehavior,
     onOpenSettings: () -> Unit,
     onSettingsDetailChanged: (Boolean) -> Unit,
+    onBackGestureProgress: (Float, Float) -> Unit,
     onOverlayVisibilityChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
 ) {
@@ -334,6 +351,7 @@ private fun MiuixPageContent(
             uiMode = AppUiMode.Miuix,
             onUiModeChange = onUiModeChange,
             onCategoryDetailChanged = onSettingsDetailChanged,
+            onBackGestureProgress = onBackGestureProgress,
             onOverlayVisibilityChanged = onOverlayVisibilityChanged,
             modifier = modifier,
         )
