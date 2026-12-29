@@ -39,7 +39,7 @@ fun PiliPlusTheme(
 
     when (uiMode) {
         AppUiMode.Miuix -> {
-            val controller = remember { ThemeController(ColorSchemeMode.MonetSystem) }
+            val controller = remember { ThemeController(ColorSchemeMode.System) }
             MiuixTheme(controller = controller) {
                 // Miuix owns the palette in this mode. Native preference rows,
                 // dialogs and buttons still use Material3 components, so map
@@ -47,7 +47,7 @@ fun PiliPlusTheme(
                 val miuix = MiuixTheme.colorScheme
                 val alignedMaterialColors = systemMaterialColors.copy(
                     primary = miuix.primary,
-                    onPrimary = miuix.onPrimaryContainer,
+                    onPrimary = miuix.onPrimary,
                     primaryContainer = miuix.primaryContainer,
                     onPrimaryContainer = miuix.onPrimaryContainer,
                     secondaryContainer = miuix.secondaryContainerVariant,
