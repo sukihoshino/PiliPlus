@@ -399,6 +399,10 @@ fun SettingsScreen(
                 onBackGestureProgress(event.progress, backSwipeDirection)
             }
             backProgress.animateTo(1f, tween(durationMillis = if (uiMode == AppUiMode.Miuix) 140 else 170))
+            // Reset the sibling dock and remove the predictive-back layer in the same
+            // state update that clears the category, avoiding a one-frame visual mismatch.
+            backGestureActive = false
+            onBackGestureProgress(0f, backSwipeDirection)
             selectedCategory = null
             onCategoryDetailChanged(false)
         } catch (cancelled: CancellationException) {
