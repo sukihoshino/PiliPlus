@@ -469,6 +469,15 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // The detail page must cover the retained root composition.
+                    // It becomes transparent only as it slides away during predictive back.
+                    .background(
+                        if (uiMode == AppUiMode.Miuix) {
+                            MiuixTheme.colorScheme.surface
+                        } else {
+                            MaterialTheme.colorScheme.background
+                        },
+                    )
                     .graphicsLayer {
                         translationX = widthPx * p * backSwipeDirection
                         scaleX = 1f - 0.012f * p
