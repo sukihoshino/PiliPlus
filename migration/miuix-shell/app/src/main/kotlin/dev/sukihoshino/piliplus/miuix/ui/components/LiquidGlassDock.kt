@@ -416,6 +416,13 @@ fun LiquidGlassDock(
                             interactionSource = itemInteraction,
                             indication = null,
                         ) {
+                            // Move the glass lens immediately on taps; do not wait for
+                            // the parent selected-tab recomposition to synchronize it.
+                            isDragging = false
+                            dragSpeed = 0f
+                            dragVelocity = 0f
+                            dragDirection = 0f
+                            dragPosition = index.toFloat()
                             onSelectLatest(index)
                         }
                         .padding(vertical = 8.dp),
