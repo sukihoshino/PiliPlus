@@ -156,6 +156,9 @@ private fun MiuixPiliPlusShell(
                 backProgress.snapTo(event.progress)
             }
             backProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 900f))
+            // Remove the outgoing shell before switching navigation state. Keeping both
+            // layers alive for one more frame can briefly draw the destination twice.
+            backGestureActive = false
             onBack()
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
