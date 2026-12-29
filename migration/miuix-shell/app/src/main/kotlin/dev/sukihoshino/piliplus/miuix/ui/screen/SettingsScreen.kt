@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -421,54 +422,59 @@ fun SettingsScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val p = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val rootInputBlocker = Modifier.pointerInput(activeCategory != null) {
+            if (activeCategory != null) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
+        }
 
-        if (activeCategory != null && backGestureActive) {
+        // Keep one stable root-page composition underneath the detail page.
+        // Recreating a second LazyColumn only after the back gesture starts can
+        // produce duplicate rows and backdrop sampling artifacts during the swipe.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(rootInputBlocker)
+                .graphicsLayer {
+                    val rootProgress = if (activeCategory != null && backGestureActive) p else 0f
+                    scaleX = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * rootProgress else 0.96f + 0.04f * rootProgress
+                    scaleY = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * rootProgress else 0.96f + 0.04f * rootProgress
+                    shape = RoundedCornerShape((if (uiMode == AppUiMode.Miuix) 24.dp else 30.dp) * (1f - rootProgress))
+                    clip = rootProgress < 1f && activeCategory != null && backGestureActive
+                    alpha = if (activeCategory != null && backGestureActive) 0.94f + 0.06f * rootProgress else 1f
+                    translationX = if (activeCategory != null && backGestureActive) {
+                        -backSwipeDirection * widthPx * 0.25f * (1f - rootProgress)
+                    } else 0f
+                },
+        ) {
+            SettingsRootContent(
+                uiMode = uiMode,
+                onCategorySelected = {
+                    selectedCategory = it.name
+                    onCategoryDetailChanged(true)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (activeCategory != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * p else 0.96f + 0.04f * p
-                        scaleY = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * p else 0.96f + 0.04f * p
-                        shape = RoundedCornerShape((if (uiMode == AppUiMode.Miuix) 24.dp else 30.dp) * (1f - p))
-                        clip = p < 1f
-                        alpha = 0.94f + 0.06f * p
-                        translationX = -backSwipeDirection * widthPx * 0.25f * (1f - p)
+                        translationX = widthPx * p * backSwipeDirection
+                        scaleX = 1f - 0.012f * p
+                        scaleY = 1f - 0.012f * p
+                        shape = RoundedCornerShape(28.dp * p)
+                        clip = p > 0f
+                        alpha = 1f
+                        shadowElevation = 18.dp.toPx() * (1f - p)
                     },
             ) {
-                SettingsRootContent(
-                    uiMode = uiMode,
-                    onCategorySelected = {
-                        selectedCategory = it.name
-                        onCategoryDetailChanged(true)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = widthPx * p * backSwipeDirection
-                    scaleX = 1f - 0.012f * p
-                    scaleY = 1f - 0.012f * p
-                    shape = RoundedCornerShape(28.dp * p)
-                    clip = p > 0f
-                    alpha = 1f
-                    shadowElevation = 18.dp.toPx() * (1f - p)
-                },
-        ) {
-            if (activeCategory == null) {
-                SettingsRootContent(
-                    uiMode = uiMode,
-                    onCategorySelected = {
-                        selectedCategory = it.name
-                        onCategoryDetailChanged(true)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
                 SettingsCategoryContent(
                     category = activeCategory,
                     uiMode = uiMode,
