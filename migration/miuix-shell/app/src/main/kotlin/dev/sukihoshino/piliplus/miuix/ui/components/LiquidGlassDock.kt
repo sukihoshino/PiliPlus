@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,6 +106,9 @@ fun LiquidGlassDock(
     val selected = selectedIndex.coerceIn(0, items.lastIndex)
     val onSelectLatest by rememberUpdatedState(onSelect)
     var pressedIndex by remember { mutableIntStateOf(-1) }
+    // Keep a local selected index so the lens responds immediately to taps, while
+    // still accepting navigation changes coming from the parent shell.
+    var currentSelectedIndex by remember { mutableIntStateOf(selected) }
 
     var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
@@ -134,21 +138,18 @@ fun LiquidGlassDock(
     )
 
     LaunchedEffect(selected, items.size) {
-        // External tab changes (back navigation / parent state updates) are authoritative.
-        // Do not leave the glass lens at an older drag position.
-        dragPosition = selected.toFloat()
+        // Parent navigation is authoritative for external tab changes.
+        currentSelectedIndex = selected
+        if (!isDragging) dragPosition = selected.toFloat()
     }
 
     val settledIndicatorPosition by animateFloatAsState(
-        targetValue = dragPosition,
-        animationSpec = if (isDragging) {
-            spring(dampingRatio = 0.92f, stiffness = 900f)
-        } else {
-            spring(dampingRatio = 0.72f, stiffness = 520f)
-        },
-        label = "nova-liquid-dock-drag-position",
+        targetValue = currentSelectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+        label = "nova-liquid-dock-selected-position",
     )
-    // Track the finger directly while dragging; spring only after release.
+    // During a drag the lens follows pointer state directly; otherwise it animates
+    // to the locally selected tab, including a tap before parent recomposition lands.
     val indicatorPosition = if (isDragging) dragPosition else settledIndicatorPosition
     val indicatorScale by animateFloatAsState(
         targetValue = if (isDragging) 1.075f else 1f,
@@ -230,11 +231,12 @@ fun LiquidGlassDock(
                     },
                     onDragEnd = {
                         val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
+                        currentSelectedIndex = target
+                        dragPosition = target.toFloat()
                         isDragging = false
                         dragSpeed = 0f
                         dragVelocity = 0f
                         dragDirection = 0f
-                        dragPosition = target.toFloat()
                         onSelectLatest(target)
                     },
                     onDragCancel = {
@@ -242,7 +244,7 @@ fun LiquidGlassDock(
                         dragSpeed = 0f
                         dragVelocity = 0f
                         dragDirection = 0f
-                        dragPosition = selected.toFloat()
+                        dragPosition = currentSelectedIndex.toFloat()
                     },
                 )
             },
@@ -250,10 +252,11 @@ fun LiquidGlassDock(
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
         val activeIndex = indicatorPosition.roundToInt().coerceIn(0, items.lastIndex)
-        // Match the Row's horizontal 4.dp inset exactly so the moving lens stays
-        // centered beneath the same tab whose tint is selected.
+        // The icon Row is inset by 4.dp on both sides, so calculate lens slots
+        // from that exact content width.
         val indicatorSlotWidth = (maxWidth - 8.dp) / items.size
-        val indicatorX = indicatorSlotWidth * indicatorPosition + 4.dp
+        val indicatorSlotWidthPx = with(density) { indicatorSlotWidth.toPx() }
+        val indicatorStartInsetPx = with(density) { 4.dp.toPx() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -380,7 +383,15 @@ fun LiquidGlassDock(
                         scaleY = 1f - 0.052f * pressProgress - squeeze * 0.25f - velocity * 0.28f
                     },
                 )
-                .offset(x = indicatorX)
+                // Read the animated position during placement. This moves the entire
+                // backdrop node (not just its sampled shader coordinates) on every frame.
+                .offset {
+                    val position = if (isDragging) dragPosition else settledIndicatorPosition
+                    IntOffset(
+                        x = (indicatorStartInsetPx + indicatorSlotWidthPx * position).roundToInt(),
+                        y = 0,
+                    )
+                }
                 .graphicsLayer {
                     scaleX = indicatorScale
                     scaleY = indicatorScale
@@ -420,11 +431,12 @@ fun LiquidGlassDock(
                         ) {
                             // Move the glass lens immediately on taps; do not wait for
                             // the parent selected-tab recomposition to synchronize it.
+                            currentSelectedIndex = index
+                            dragPosition = index.toFloat()
                             isDragging = false
                             dragSpeed = 0f
                             dragVelocity = 0f
                             dragDirection = 0f
-                            dragPosition = index.toFloat()
                             onSelectLatest(index)
                         }
                         .padding(vertical = 8.dp),
