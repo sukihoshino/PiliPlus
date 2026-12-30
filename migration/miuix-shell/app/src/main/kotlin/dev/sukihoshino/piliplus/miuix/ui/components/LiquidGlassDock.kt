@@ -1,6 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,6 +112,10 @@ fun LiquidGlassDock(
     // Keep a local selected index so the lens responds immediately to taps, while
     // still accepting navigation changes coming from the parent shell.
     var currentSelectedIndex by remember { mutableIntStateOf(selected) }
+    // One position source owns both the release animation and external tab changes.
+    // This prevents switching from the live drag coordinate to a stale animation value.
+    val lensPosition = remember { Animatable(selected.toFloat()) }
+    val animationScope = rememberCoroutineScope()
 
     var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
@@ -139,19 +145,22 @@ fun LiquidGlassDock(
     )
 
     LaunchedEffect(selected, items.size) {
-        // Parent navigation is authoritative for external tab changes.
-        currentSelectedIndex = selected
-        if (!isDragging) dragPosition = selected.toFloat()
+        // Parent navigation is authoritative for external tab changes. Local drag/tap
+        // selection is already synchronized, so its callback cannot restart the lens.
+        if (selected != currentSelectedIndex) {
+            currentSelectedIndex = selected
+            if (!isDragging) {
+                lensPosition.animateTo(
+                    targetValue = selected.toFloat(),
+                    animationSpec = spring(dampingRatio = 0.90f, stiffness = 620f),
+                )
+            }
+        }
     }
 
-    val settledIndicatorPosition by animateFloatAsState(
-        targetValue = currentSelectedIndex.toFloat(),
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
-        label = "nova-liquid-dock-selected-position",
-    )
-    // During a drag the lens follows pointer state directly; otherwise it animates
-    // to the locally selected tab, including a tap before parent recomposition lands.
-    val indicatorPosition = if (isDragging) dragPosition else settledIndicatorPosition
+    // The drag coordinate is shown directly. As soon as a gesture ends, lensPosition
+    // has first been snapped to that exact coordinate and then animates to the target.
+    val indicatorPosition = if (isDragging) dragPosition else lensPosition.value
     val indicatorScale by animateFloatAsState(
         targetValue = if (isDragging) 1.075f else 1f,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
@@ -234,21 +243,38 @@ fun LiquidGlassDock(
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onDragEnd = {
-                        val target = dragPosition.roundToInt().coerceIn(0, items.lastIndex)
+                        val releasePosition = dragPosition
+                        val target = releasePosition.roundToInt().coerceIn(0, items.lastIndex)
                         currentSelectedIndex = target
-                        dragPosition = target.toFloat()
-                        isDragging = false
                         dragSpeed = 0f
                         dragVelocity = 0f
                         dragDirection = 0f
+                        animationScope.launch {
+                            // Keep the lens at the finger's release point when switching
+                            // away from drag mode; never resume from the previous tab.
+                            lensPosition.snapTo(releasePosition)
+                            isDragging = false
+                            lensPosition.animateTo(
+                                targetValue = target.toFloat(),
+                                animationSpec = spring(dampingRatio = 0.90f, stiffness = 620f),
+                            )
+                        }
                         onSelectLatest(target)
                     },
                     onDragCancel = {
-                        isDragging = false
+                        val releasePosition = dragPosition
+                        val returnTarget = currentSelectedIndex.toFloat()
                         dragSpeed = 0f
                         dragVelocity = 0f
                         dragDirection = 0f
-                        dragPosition = currentSelectedIndex.toFloat()
+                        animationScope.launch {
+                            lensPosition.snapTo(releasePosition)
+                            isDragging = false
+                            lensPosition.animateTo(
+                                targetValue = returnTarget,
+                                animationSpec = spring(dampingRatio = 0.90f, stiffness = 620f),
+                            )
+                        }
                     },
                 )
             },
@@ -362,14 +388,21 @@ fun LiquidGlassDock(
                             interactionSource = itemInteraction,
                             indication = null,
                         ) {
-                            // Move the glass lens immediately on taps; do not wait for
-                            // the parent selected-tab recomposition to synchronize it.
+                            // Continue from the currently visible lens position on taps,
+                            // then settle to the newly selected item.
+                            val startPosition = if (isDragging) dragPosition else lensPosition.value
                             currentSelectedIndex = index
-                            dragPosition = index.toFloat()
                             isDragging = false
                             dragSpeed = 0f
                             dragVelocity = 0f
                             dragDirection = 0f
+                            animationScope.launch {
+                                lensPosition.snapTo(startPosition)
+                                lensPosition.animateTo(
+                                    targetValue = index.toFloat(),
+                                    animationSpec = spring(dampingRatio = 0.90f, stiffness = 620f),
+                                )
+                            }
                             onSelectLatest(index)
                         }
                         .padding(vertical = 8.dp),
