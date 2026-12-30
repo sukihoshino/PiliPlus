@@ -41,14 +41,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -56,6 +59,8 @@ import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
@@ -190,6 +195,10 @@ fun LiquidGlassDock(
 
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPadding = if (bottomInset != 0.dp) 8.dp + bottomInset else 28.dp
+    val tabsBackdrop = rememberLayerBackdrop()
+    val indicatorBackdrop = remember(backdrop, tabsBackdrop) {
+        CombinedDockBackdrop(backdrop, tabsBackdrop)
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -198,7 +207,8 @@ fun LiquidGlassDock(
             .padding(bottom = bottomPadding)
             .height(64.dp)
             .pointerInput(items.size, layoutDirection) {
-                val slotWidthPx = (size.width.toFloat() / items.size).coerceAtLeast(1f)
+                val horizontalInsetPx = 4.dp.toPx()
+                val slotWidthPx = ((size.width.toFloat() - horizontalInsetPx * 2f) / items.size).coerceAtLeast(1f)
                 val velocityTracker = VelocityTracker()
                 detectHorizontalDragGestures(
                     onDragStart = { position ->
@@ -214,7 +224,7 @@ fun LiquidGlassDock(
                         } else {
                             size.width - position.x
                         }
-                        dragPosition = (logicalX / slotWidthPx)
+                        dragPosition = ((logicalX - horizontalInsetPx) / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onHorizontalDrag = { change, dragAmount ->
@@ -320,22 +330,78 @@ fun LiquidGlassDock(
                     },
                     layerBlock = {
                         // The capsule stays optically stable; only the active lens deforms.
-                        scaleX = 1f + dragStretch * 0.20f
-                        scaleY = 1f - pressProgress * 0.006f
-                    },
-                ),
+                   }
+                .graphicsLayer {
+                    scaleX = indicatorScale
+                    scaleY = indicatorScale
+                },
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp)
+                .layerBackdrop(tabsBackdrop),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEachIndexed { index, item ->
+                val itemInteraction = remember(index) { MutableInteractionSource() }
+                val isItemPressed by itemInteraction.collectIsPressedAsState()
+                LaunchedEffect(isItemPressed, index) {
+                    if (isItemPressed) {
+                        pressedIndex = index
+                        dragPosition = index.toFloat()
+                        dragTouchX = (index + 0.5f) * slotWidthPx
+                    } else if (pressedIndex == index) {
+                        pressedIndex = -1
+                    }
+                }
+                val tint by animateColorAsState(
+                    targetValue = if (index == activeIndex) selectedColor else unselectedColor,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 720f),
+                    label = "nova-liquid-dock-tint",
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                        .clickable(
+                            interactionSource = itemInteraction,
+                            indication = null,
+                        ) {
+                            // Move the glass lens immediately on taps; do not wait for
+                            // the parent selected-tab recomposition to synchronize it.
+                            currentSelectedIndex = index
+                            dragPosition = index.toFloat()
+                            isDragging = false
+                            dragSpeed = 0f
+                            dragVelocity = 0f
+                            dragDirection = 0f
+                            onSelectLatest(index)
+                        }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    DockTabContent(item = item, tint = tint)
+                }
+            }
+        }
 
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                // Keep the backdrop node at a fixed layout position while moving only its
-                // composited layer. Relayout on every pointer delta invalidates backdrop
-                // coordinates and can make the glass briefly disappear during fast drags.
+                .padding(horizontal = 4.dp)
+                // Translate the indicator layer before drawBackdrop so backdrop coordinates
+                // follow the visual lens position instead of remaining tied to the slot origin.
+                .graphicsLayer {
+                    translationX = (if (layoutDirection == LayoutDirection.Ltr) 1f else -1f) *
+                        indicatorSlotWidthPx * indicatorPosition
+                }
                 .width(indicatorSlotWidth.coerceAtLeast(0.dp))
                 .height(56.dp)
                 .drawBackdrop(
-                    backdrop = backdrop,
+                    backdrop = indicatorBackdrop,
                     shape = { capsule },
                     effects = {
                         padding = maxOf(padding, 28.dp.toPx())
@@ -383,70 +449,33 @@ fun LiquidGlassDock(
                         scaleY = 1f - 0.052f * pressProgress - squeeze * 0.25f - velocity * 0.28f
                     },
                 )
-                // Read the animated position during placement. This moves the entire
-                // backdrop node (not just its sampled shader coordinates) on every frame.
-                .offset {
-                    val position = if (isDragging) dragPosition else settledIndicatorPosition
-                    IntOffset(
-                        x = (indicatorStartInsetPx + indicatorSlotWidthPx * position).roundToInt(),
-                        y = 0,
-                    )
-                }
                 .graphicsLayer {
                     scaleX = indicatorScale
                     scaleY = indicatorScale
                 },
         )
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items.forEachIndexed { index, item ->
-                val itemInteraction = remember(index) { MutableInteractionSource() }
-                val isItemPressed by itemInteraction.collectIsPressedAsState()
-                LaunchedEffect(isItemPressed, index) {
-                    if (isItemPressed) {
-                        pressedIndex = index
-                        dragPosition = index.toFloat()
-                        dragTouchX = (index + 0.5f) * slotWidthPx
-                    } else if (pressedIndex == index) {
-                        pressedIndex = -1
-                    }
-                }
-                val tint by animateColorAsState(
-                    targetValue = if (index == activeIndex) selectedColor else unselectedColor,
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 720f),
-                    label = "nova-liquid-dock-tint",
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp)
-                        .clickable(
-                            interactionSource = itemInteraction,
-                            indication = null,
-                        ) {
-                            // Move the glass lens immediately on taps; do not wait for
-                            // the parent selected-tab recomposition to synchronize it.
-                            currentSelectedIndex = index
-                            dragPosition = index.toFloat()
-                            isDragging = false
-                            dragSpeed = 0f
-                            dragVelocity = 0f
-                            dragDirection = 0f
-                            onSelectLatest(index)
-                        }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    DockTabContent(item = item, tint = tint)
-                }
-            }
-        }
+
+private class CombinedDockBackdrop(
+    private val first: top.yukonga.miuix.kmp.blur.Backdrop,
+    private val second: top.yukonga.miuix.kmp.blur.Backdrop,
+) : top.yukonga.miuix.kmp.blur.Backdrop {
+    override val isCoordinatesDependent: Boolean =
+        first.isCoordinatesDependent || second.isCoordinatesDependent
+
+    override val offsetResidualX: Float get() = first.offsetResidualX
+    override val offsetResidualY: Float get() = first.offsetResidualY
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+        downscaleFactor: Float,
+    ) {
+        with(first) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+        with(second) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
     }
 }
 
