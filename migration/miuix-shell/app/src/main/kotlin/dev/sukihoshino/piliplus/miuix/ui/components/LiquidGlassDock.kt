@@ -341,7 +341,9 @@ fun LiquidGlassDock(
                 LaunchedEffect(isItemPressed, index) {
                     if (isItemPressed) {
                         pressedIndex = index
-                        dragPosition = index.toFloat()
+                        // The parent drag detector exclusively owns dragPosition.
+                        // Writing it here can race with onDragStart/onHorizontalDrag
+                        // and pull the lens back to the original pressed tab.
                         dragTouchX = (index + 0.5f) * slotWidthPx
                     } else if (pressedIndex == index) {
                         pressedIndex = -1
