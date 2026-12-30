@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -259,14 +258,12 @@ fun LiquidGlassDock(
                 )
             },
     ) {
-        val slotWidth = maxWidth / items.size
+        // The icon Row and moving lens share the same 4.dp horizontal inset.
+        val indicatorSlotWidth = (maxWidth - 8.dp) / items.size
+        val slotWidth = indicatorSlotWidth
         val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
         val activeIndex = indicatorPosition.roundToInt().coerceIn(0, items.lastIndex)
-        // The icon Row is inset by 4.dp on both sides, so calculate lens slots
-        // from that exact content width.
-        val indicatorSlotWidth = (maxWidth - 8.dp) / items.size
         val indicatorSlotWidthPx = with(density) { indicatorSlotWidth.toPx() }
-        val indicatorStartInsetPx = with(density) { 4.dp.toPx() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -330,11 +327,10 @@ fun LiquidGlassDock(
                     },
                     layerBlock = {
                         // The capsule stays optically stable; only the active lens deforms.
-                   }
-                .graphicsLayer {
-                    scaleX = indicatorScale
-                    scaleY = indicatorScale
-                },
+                        scaleX = 1f + dragStretch * 0.20f
+                        scaleY = 1f - pressProgress * 0.006f
+                    },
+                ),
         )
 
         Row(
@@ -392,8 +388,8 @@ fun LiquidGlassDock(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(horizontal = 4.dp)
-                // Translate the indicator layer before drawBackdrop so backdrop coordinates
-                // follow the visual lens position instead of remaining tied to the slot origin.
+                // Translate the actual indicator layer before drawBackdrop. The backdrop
+                // therefore receives the lens's new global coordinates on every frame.
                 .graphicsLayer {
                     translationX = (if (layoutDirection == LayoutDirection.Ltr) 1f else -1f) *
                         indicatorSlotWidthPx * indicatorPosition
@@ -459,9 +455,9 @@ fun LiquidGlassDock(
 
 
 private class CombinedDockBackdrop(
-    private val first: top.yukonga.miuix.kmp.blur.Backdrop,
-    private val second: top.yukonga.miuix.kmp.blur.Backdrop,
-) : top.yukonga.miuix.kmp.blur.Backdrop {
+    private val first: Backdrop,
+    private val second: Backdrop,
+) : Backdrop {
     override val isCoordinatesDependent: Boolean =
         first.isCoordinatesDependent || second.isCoordinatesDependent
 
