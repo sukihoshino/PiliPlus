@@ -40,9 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,7 +47,6 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -60,6 +56,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import dev.sukihoshino.piliplus.miuix.ui.components.rememberCombinedDockBackdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
@@ -195,9 +192,7 @@ fun LiquidGlassDock(
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPadding = if (bottomInset != 0.dp) 8.dp + bottomInset else 28.dp
     val tabsBackdrop = rememberLayerBackdrop()
-    val indicatorBackdrop = remember(backdrop, tabsBackdrop) {
-        CombinedDockBackdrop(backdrop, tabsBackdrop)
-    }
+    val indicatorBackdrop = rememberCombinedDockBackdrop(backdrop, tabsBackdrop)
 
     BoxWithConstraints(
         modifier = modifier
@@ -267,7 +262,7 @@ fun LiquidGlassDock(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-.dropShadow(
+                .dropShadow(
                     shape = capsule,
                     shadow = Shadow(
                         radius = 10.dp,
@@ -453,27 +448,6 @@ fun LiquidGlassDock(
     }
 }
 
-
-private class CombinedDockBackdrop(
-    private val first: Backdrop,
-    private val second: Backdrop,
-) : Backdrop {
-    override val isCoordinatesDependent: Boolean =
-        first.isCoordinatesDependent || second.isCoordinatesDependent
-
-    override val offsetResidualX: Float get() = first.offsetResidualX
-    override val offsetResidualY: Float get() = first.offsetResidualY
-
-    override fun DrawScope.drawBackdrop(
-        density: Density,
-        coordinates: LayoutCoordinates?,
-        layerBlock: (GraphicsLayerScope.() -> Unit)?,
-        downscaleFactor: Float,
-    ) {
-        with(first) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
-        with(second) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
-    }
-}
 
 @Composable
 private fun DockTabContent(
