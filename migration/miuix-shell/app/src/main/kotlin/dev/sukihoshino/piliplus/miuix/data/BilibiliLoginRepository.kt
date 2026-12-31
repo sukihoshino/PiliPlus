@@ -136,8 +136,6 @@ object BilibiliLoginRepository {
     }
 
 
-    private const val APP_KEY = "dfca71928277209b"
-    private const val APP_SEC = "b5475a8825547a4fc26c7d518eaaa02e"
     private const val APP_USER_AGENT =
         "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
     private const val APP_STATISTICS = """{"appId":5,"platform":3,"version":"2.0.1","abtest":""}"""
