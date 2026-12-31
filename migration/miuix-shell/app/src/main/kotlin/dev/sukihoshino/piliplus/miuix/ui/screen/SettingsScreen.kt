@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,7 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -399,12 +403,13 @@ fun SettingsScreen(
                 onBackGestureProgress(event.progress, backSwipeDirection)
             }
             backProgress.animateTo(1f, tween(durationMillis = if (uiMode == AppUiMode.Miuix) 140 else 170))
-            // Reset the sibling dock and remove the predictive-back layer in the same
-            // state update that clears the category, avoiding a one-frame visual mismatch.
-            backGestureActive = false
-            onBackGestureProgress(0f, backSwipeDirection)
+            // Remove the outgoing detail while it is fully displaced, then reset the
+            // gesture state. This avoids briefly restoring the detail to x=0 after
+            // the predictive-back animation has already completed.
             selectedCategory = null
             onCategoryDetailChanged(false)
+            onBackGestureProgress(0f, backSwipeDirection)
+            backGestureActive = false
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
                 backProgress.animateTo(
@@ -426,8 +431,32 @@ fun SettingsScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val p = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-        val rootInputBlocker = Modifier.pointerInput(activeCategory != null) {
-            if (activeCategory != null) {
+        // The destination page is a stable, independently drawn underlay.
+        // Do not transform or clip it: during predictive back it must remain visible
+        // everywhere the foreground detail page moves away.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(0f)
+                .background(
+                    if (uiMode == AppUiMode.Miuix) {
+                        MiuixTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.background
+                    },
+                ),
+        ) {
+            SettingsRootContent(
+                uiMode = uiMode,
+                onCategorySelected = {
+                    selectedCategory = it.name
+                    onCategoryDetailChanged(true)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (activeCategory != null) {
                 awaitPointerEventScope {
                     while (true) {
                         awaitPointerEvent().changes.forEach { it.consume() }
@@ -482,8 +511,10 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // The detail page must cover the retained root composition.
-                    // It becomes transparent only as it slides away during predictive back.
+                    .zIndex(1f)
+                    // Keep the detail page opaque, but move it using layout placement
+                    // rather than a clipped graphics layer. The stationary root page
+                    // underneath is therefore always revealed during the gesture.
                     .background(
                         if (uiMode == AppUiMode.Miuix) {
                             MiuixTheme.colorScheme.surface
@@ -491,14 +522,11 @@ fun SettingsScreen(
                             MaterialTheme.colorScheme.background
                         },
                     )
-                    .graphicsLayer {
-                        translationX = widthPx * p * backSwipeDirection
-                        scaleX = 1f - 0.012f * p
-                        scaleY = 1f - 0.012f * p
-                        shape = RoundedCornerShape(28.dp * p)
-                        clip = p > 0f
-                        alpha = 1f
-                        shadowElevation = 18.dp.toPx() * (1f - p)
+                    .offset {
+                        IntOffset(
+                            x = (widthPx * p * backSwipeDirection).roundToInt(),
+                            y = 0,
+                        )
                     },
             ) {
                 SettingsCategoryContent(
