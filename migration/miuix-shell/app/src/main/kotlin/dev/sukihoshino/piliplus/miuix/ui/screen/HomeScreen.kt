@@ -19,7 +19,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.PullToRefreshBox
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +60,33 @@ fun HomeScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshIndex by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+    var pullDistance by remember { mutableStateOf(0f) }
+    var refreshTriggered by remember { mutableStateOf(false) }
+    val pullRefreshConnection = remember(loading, videos.isEmpty()) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 && !loading) {
+                    if (available.y > 0f) {
+                        pullDistance += available.y
+                        if (pullDistance > 96f && !refreshTriggered) {
+                            refreshTriggered = true
+                            scope.launch { loadFeed(0) }
+                        }
+                    } else if (available.y < 0f) {
+                        pullDistance = 0f
+                        refreshTriggered = false
+                    }
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                pullDistance = 0f
+                refreshTriggered = false
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
 
     suspend fun loadFeed(index: Int) {
         loading = true
@@ -75,14 +106,10 @@ fun HomeScreen(
         loadFeed(0)
     }
 
-    PullToRefreshBox(
-        isRefreshing = loading && videos.isNotEmpty(),
-        onRefresh = { scope.launch { loadFeed(0) } },
-        modifier = modifier.fillMaxSize(),
-    ) {
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().nestedScroll(pullRefreshConnection),
         contentPadding = PaddingValues(
             start = PiliPlusUiTokens.PageHorizontalPadding,
             top = PiliPlusUiTokens.PageVerticalPadding,
@@ -127,7 +154,6 @@ fun HomeScreen(
                 )
             }
         }
-    }
     }
 }
 
