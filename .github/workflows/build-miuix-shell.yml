@@ -124,8 +124,7 @@ jobs:
           MIB=$(awk -v n="$BYTES" 'BEGIN { printf "%.2f", n / 1048576 }')
           VERSION_NAME="${{ steps.app-version.outputs.name }}"
           VERSION_CODE="${{ steps.app-version.outputs.code }}"
-          BUILD_SUFFIX="build${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
-          OUTPUT="PiliPlus-v${VERSION_NAME}-vc${VERSION_CODE}-Miuix-${BUILD_SUFFIX}.apk"
+          OUTPUT="PiliPlus-MIUIX-v${VERSION_NAME}.apk"
           cp "$APK" "$OUTPUT"
           echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
           echo "mib=$MIB" >> "$GITHUB_OUTPUT"
@@ -138,7 +137,7 @@ jobs:
       - name: Upload optimized APK
         uses: actions/upload-artifact@v4
         with:
-          name: PiliPlus-v${{ steps.app-version.outputs.name }}-vc${{ steps.app-version.outputs.code }}-Miuix-build${{ github.run_number }}-${{ github.sha }}-${{ steps.signing.outputs.mode }}
+          name: PiliPlus-MIUIX-v${{ steps.app-version.outputs.name }}
           path: migration/miuix-shell/${{ steps.apk-size.outputs.file }}
           if-no-files-found: error
           retention-days: 14
