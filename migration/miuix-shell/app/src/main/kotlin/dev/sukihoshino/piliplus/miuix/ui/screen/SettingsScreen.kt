@@ -114,6 +114,7 @@ private sealed interface SettingEntry {
         val values: List<Int>,
         val defaultValue: Int = 0,
         val suffix: String = "",
+        val labels: List<String> = values.map { if (it == 0) "关闭" else "$it$suffix" },
     ) : SettingEntry
 
     data class TextValue(
@@ -158,7 +159,8 @@ private fun intChoice(
     values: List<Int>,
     description: String? = null,
     suffix: String = "",
-) = SettingEntry.IntegerChoice(key, title, description, values, 0, suffix)
+    labels: List<String> = values.map { if (it == 0) "关闭" else "$it$suffix" },
+) = SettingEntry.IntegerChoice(key, title, description, values, 0, suffix, labels)
 
 private fun textValue(
     key: String,
@@ -187,7 +189,7 @@ private enum class SettingCategory(
         "推荐流设置",
         "推荐来源、刷新保留与内容过滤",
         listOf(
-            choice("rcmdSource", "首页推荐来源", listOf("App 端", "Web 端", "桌面端 / PC"), "Web 端"),
+            intChoice("rcmdSource", "首页推荐来源", listOf(0, 1, 2), "切换后将影响首页推荐接口来源。", labels = listOf("App 端", "Web 端", "桌面端 / PC")),
             toggle("enableSaveLastData", "保留首页推荐刷新", "下拉刷新时保留上次内容。", true),
             toggle("savedRcmdTip", "显示上次看到位置提示", "保留上次推荐时显示刷新位置提示。", true),
             intChoice("minLikeRatioForRecommend", "点赞率过滤", listOf(0, 1, 2, 3, 4), "过滤掉点赞率低于设定值的视频", "%"),
@@ -965,13 +967,13 @@ private fun IntegerChoiceSettingRow(
 ) {
     val context = LocalContext.current
     var selected by remember(entry.key) { mutableStateOf(NativeSettingsStore.getInt(context, entry.key, entry.defaultValue)) }
-    val labels = entry.values.map { if (it == 0) "关闭" else "${it}${entry.suffix}" }
+    val labels = entry.labels
     val selectedIndex = entry.values.indexOf(selected).coerceAtLeast(0)
     if (uiMode == AppUiMode.Miuix) {
         OverlayDropdownPreference(
             title = entry.title, summary = entry.description, items = labels,
             selectedIndex = selectedIndex,
-            onSelectedIndexChange = { index -> entry.values.getOrNull(index)?.let { selected = it; NativeSettingsStore.putInt(context, entry.key, it) } },
+            onSelectedIndexChange = { index -> entry.values.getOrNull(index)?.let { selected = it; NativeSettingsStore.putInt(context, entry.key, it); if (entry.key == "rcmdSource") NativeSettingsStore.putBoolean(context, "appRcmd", it == 0) } },
             modifier = Modifier.fillMaxWidth(), onExpandedChange = onOverlayVisibilityChanged,
         )
     } else {
@@ -980,7 +982,7 @@ private fun IntegerChoiceSettingRow(
             Column(Modifier.weight(1f)) { Text(entry.title, style = MaterialTheme.typography.bodyLarge); entry.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             TextButton(onClick = { showDialog = true; onOverlayVisibilityChanged(true) }) { Text(labels.getOrElse(selectedIndex) { "关闭" }) }
         }
-        if (showDialog) AlertDialog(onDismissRequest = { showDialog = false; onOverlayVisibilityChanged(false) }, title = { Text(entry.title) }, text = { Column { labels.forEachIndexed { index, label -> TextButton(onClick = { selected = entry.values[index]; NativeSettingsStore.putInt(context, entry.key, selected); showDialog = false; onOverlayVisibilityChanged(false) }, modifier = Modifier.fillMaxWidth()) { Text(label, modifier = Modifier.fillMaxWidth()) } } } }, confirmButton = { TextButton(onClick = { showDialog = false; onOverlayVisibilityChanged(false) }) { Text("关闭") } })
+        if (showDialog) AlertDialog(onDismissRequest = { showDialog = false; onOverlayVisibilityChanged(false) }, title = { Text(entry.title) }, text = { Column { labels.forEachIndexed { index, label -> TextButton(onClick = { selected = entry.values[index]; NativeSettingsStore.putInt(context, entry.key, selected); if (entry.key == "rcmdSource") NativeSettingsStore.putBoolean(context, "appRcmd", selected == 0); showDialog = false; onOverlayVisibilityChanged(false) }, modifier = Modifier.fillMaxWidth()) { Text(label, modifier = Modifier.fillMaxWidth()) } } } }, confirmButton = { TextButton(onClick = { showDialog = false; onOverlayVisibilityChanged(false) }) { Text("关闭") } })
     }
 }
 
