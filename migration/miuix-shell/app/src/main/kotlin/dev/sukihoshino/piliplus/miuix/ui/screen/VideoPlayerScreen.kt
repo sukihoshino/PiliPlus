@@ -40,6 +40,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
@@ -80,8 +82,24 @@ fun VideoPlayerScreen(
             ),
         )
     }
-    val exoPlayer = remember {
-        ExoPlayer.Builder(context)
+    val exoPlayer = remember(decoderMode) {
+        val codecSelector = object : MediaCodecSelector {
+            override fun getDecoderInfos(
+                mimeType: String,
+                requiresSecureDecoder: Boolean,
+                requiresTunnelingDecoder: Boolean,
+            ) = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                mimeType, requiresSecureDecoder, requiresTunnelingDecoder,
+            ).let { decoders ->
+                when (decoderMode) {
+                    "优先硬解" -> decoders.sortedBy { it.softwareOnly }
+                    "优先软解" -> decoders.sortedByDescending { it.softwareOnly }
+                    else -> decoders
+                }
+            }
+        }
+        val renderersFactory = DefaultRenderersFactory(context).setMediaCodecSelector(codecSelector)
+        ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .build()
             .apply {
@@ -125,7 +143,7 @@ fun VideoPlayerScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality) {
+    LaunchedEffect(video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality, decoderMode) {
         loading = true
         error = null
         playbackError = null
@@ -241,6 +259,17 @@ fun VideoPlayerScreen(
                 DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
                     audioOptions.forEach { option -> DropdownMenuItem(text = { Text(option.second) },
                         onClick = { audioMenu = false; selectedAudioQuality = option.first }) }
+                }
+            }
+            Box {
+                TextButton(onClick = { decoderMenu = true }) { Text("解码：$decoderMode") }
+                DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
+                    listOf("自动", "优先硬解", "优先软解").forEach { mode ->
+                        DropdownMenuItem(text = { Text(mode) }, onClick = {
+                            decoderMode = mode
+                            decoderMenu = false
+                        })
+                    }
                 }
             }
         }

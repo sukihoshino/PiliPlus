@@ -115,7 +115,7 @@ object BilibiliPlaybackRepository {
             if (source.isBlank() && videoUrl.isBlank()) {
                 error("Bilibili 未返回可播放地址（游客模式可能受清晰度或版权限制）")
             }
-            val backupVideoUrls = if (source.isNotBlank()) {
+            val backupVideoUrls = if (videoUrl.isBlank() && source.isNotBlank()) {
                 firstSegment?.optJSONArray("backup_url")?.let { array ->
                     (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
                 }.orEmpty()
@@ -127,15 +127,15 @@ object BilibiliPlaybackRepository {
                 }.orEmpty()
             }
             PlaybackSource(
-                url = source.ifBlank { videoUrl },
+                url = videoUrl.ifBlank { source },
                 durationMs = data.optLong("timelength"),
-                quality = data.optInt("quality", dashVideo?.optInt("id") ?: 32),
+                quality = dashVideo?.optInt("id") ?: data.optInt("quality", 32),
                 requestHeaders = buildMap {
                     put("Referer", "https://www.bilibili.com/video/$bvid")
                     put("User-Agent", USER_AGENT)
                     if (cachedBiliCookie.isNotBlank()) put("Cookie", cachedBiliCookie)
                 },
-                audioUrl = audioUrl.takeIf { it.isNotBlank() },
+                audioUrl = audioUrl.takeIf { videoUrl.isNotBlank() && it.isNotBlank() },
                 backupVideoUrls = backupVideoUrls,
                 audioQualityId = dashAudio?.optInt("id") ?: 0,
                 videoQualities = videoQualities,
