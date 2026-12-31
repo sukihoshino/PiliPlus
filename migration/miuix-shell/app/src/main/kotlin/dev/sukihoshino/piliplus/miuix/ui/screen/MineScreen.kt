@@ -1,6 +1,8 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import android.widget.Toast
+import dev.sukihoshino.piliplus.miuix.data.BiliUser
+import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +67,9 @@ fun MineScreen(
 ) {
     val context = LocalContext.current
     var anonymousMode by remember { mutableStateOf(false) }
+    var showLogin by remember { mutableStateOf(false) }
+    var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
+    LaunchedEffect(Unit) { loggedUser = BilibiliLoginRepository.currentUser(context) }
     val shortcuts = remember {
         listOf(
             MineShortcut("离线缓存", Icons.Rounded.Download),
@@ -85,6 +90,7 @@ fun MineScreen(
         Toast.makeText(context, "${name}功能正在迁移中", Toast.LENGTH_SHORT).show()
     }
 
+    if (showLogin) LoginScreen(onDismiss = { showLogin = false }, onLoggedIn = { loggedUser = it })
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -107,14 +113,14 @@ fun MineScreen(
                     if (anonymousMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Person,
                     if (anonymousMode) "退出无痕模式" else "无痕模式",
                 ) { anonymousMode = !anonymousMode }
-                MineHeaderAction(Icons.Rounded.SwapHoriz, "切换账号") { notReady("账号切换") }
+                MineHeaderAction(Icons.Rounded.SwapHoriz, "切换账号") { showLogin = true }
                 MineHeaderAction(Icons.Rounded.Settings, "设置", onOpenSettings)
             }
         }
         item {
             PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { notReady("登录") },
+                    modifier = Modifier.fillMaxWidth().clickable { showLogin = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -131,8 +137,8 @@ fun MineScreen(
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("点击登录", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-                        Text("登录后查看个人信息与云端数据", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text(loggedUser?.name ?: "点击登录", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                        Text(loggedUser?.let { "UID：${it.mid}" } ?: "登录后查看个人信息与云端数据", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
