@@ -56,11 +56,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private data class LoginModeItem(
-    val title: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-)
-
 private class LoginCaptchaBridge(
     private val callback: (String) -> Unit,
 ) {
@@ -151,10 +146,10 @@ fun LoginScreen(
 
     val modes = remember {
         listOf(
-            LoginModeItem("密码", Icons.Rounded.Password),
-            LoginModeItem("短信", Icons.Rounded.Sms),
-            LoginModeItem("扫码", Icons.Rounded.QrCode2),
-            LoginModeItem("Cookie", Icons.Rounded.Cookie),
+            LiquidGlassModeItem("密码", Icons.Rounded.Password),
+            LiquidGlassModeItem("短信", Icons.Rounded.Sms),
+            LiquidGlassModeItem("扫码", Icons.Rounded.QrCode2),
+            LiquidGlassModeItem("Cookie", Icons.Rounded.Cookie),
         )
     }
 
