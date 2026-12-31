@@ -107,8 +107,8 @@ fun MineScreen(
         loggedUser = BilibiliLoginRepository.currentUser(context)
     }
 
-    LaunchedEffect(selectedVideo != null) {
-        onPlayerVisibilityChanged(selectedVideo != null)
+    LaunchedEffect(selectedVideo != null, showLogin) {
+        onPlayerVisibilityChanged(selectedVideo != null || showLogin)
     }
 
     LaunchedEffect(activeSection, folderId, page, reloadKey, loggedUser?.mid) {
@@ -207,6 +207,7 @@ fun MineScreen(
 
     if (showLogin) {
         LoginScreen(
+            modifier = modifier,
             onDismiss = { showLogin = false },
             onLoggedIn = { user ->
                 loggedUser = user
@@ -218,9 +219,7 @@ fun MineScreen(
                 reloadKey++
             },
         )
-    }
-
-    if (selectedVideo != null) {
+    } else if (selectedVideo != null) {
         VideoPlayerScreen(
             video = selectedVideo!!,
             onBack = { selectedVideo = null },
