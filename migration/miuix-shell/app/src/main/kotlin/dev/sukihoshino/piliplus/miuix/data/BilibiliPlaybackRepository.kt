@@ -14,6 +14,7 @@ data class PlaybackSource(
     val quality: Int,
     val requestHeaders: Map<String, String>,
     val audioUrl: String? = null,
+    val backupVideoUrls: List<String> = emptyList(),
 )
 
 object BilibiliPlaybackRepository {
@@ -74,6 +75,17 @@ object BilibiliPlaybackRepository {
             if (source.isBlank() && videoUrl.isBlank()) {
                 error("Bilibili 未返回可播放地址（游客模式可能受清晰度或版权限制）")
             }
+            val backupVideoUrls = if (source.isNotBlank()) {
+                firstSegment?.optJSONArray("backup_url")?.let { array ->
+                    (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
+                }.orEmpty()
+            } else {
+                dashVideo?.optJSONArray("backupUrl")?.let { array ->
+                    (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
+                } ?: dashVideo?.optJSONArray("backup_url")?.let { array ->
+                    (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
+                }.orEmpty()
+            }
             PlaybackSource(
                 url = source.ifBlank { videoUrl },
                 durationMs = data.optLong("timelength"),
@@ -84,6 +96,7 @@ object BilibiliPlaybackRepository {
                     if (cachedBiliCookie.isNotBlank()) put("Cookie", cachedBiliCookie)
                 },
                 audioUrl = audioUrl.takeIf { source.isBlank() && it.isNotBlank() },
+                backupVideoUrls = backupVideoUrls,
             )
         }
 

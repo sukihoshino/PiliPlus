@@ -35,6 +35,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -54,6 +55,9 @@ fun VideoPlayerScreen(
     var error by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var sourceUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var playbackError by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var backupUrls by remember(video.aid, video.bvid) { mutableStateOf<List<String>>(emptyList()) }
+    var backupIndex by remember(video.aid, video.bvid) { mutableStateOf(0) }
+    var activeAudioUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
 
     val httpFactory = remember {
         DefaultHttpDataSource.Factory().setUserAgent(
@@ -61,7 +65,9 @@ fun VideoPlayerScreen(
         ).setDefaultRequestProperties(
             mapOf(
                 "Referer" to "https://www.bilibili.com/",
+                "Origin" to "https://www.bilibili.com",
                 "Accept" to "*/*",
+                "Accept-Language" to "zh-CN,zh;q=0.9,en;q=0.8",
             ),
         )
     }
@@ -78,7 +84,32 @@ fun VideoPlayerScreen(
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                playbackError = "播放失败：${error.errorCodeName}（${error.message ?: "媒体流错误"}）"
+                val httpError = generateSequence(error as Throwable?) { it.cause }
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()
+                val code = httpError?.responseCode
+                if (backupIndex < backupUrls.size) {
+                    val backup = backupUrls[backupIndex++]
+                    val factory = DefaultMediaSourceFactory(httpFactory)
+                    val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(backup)))
+                    if (!activeAudioUrl.isNullOrBlank()) {
+                        val audioSource = factory.createMediaSource(
+                            MediaItem.fromUri(Uri.parse(activeAudioUrl)),
+                        )
+                        exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
+                    } else {
+                        exoPlayer.setMediaSource(videoSource)
+                    }
+                    exoPlayer.prepare()
+                    exoPlayer.play()
+                    playbackError = null
+                } else {
+                    playbackError = buildString {
+                        append("播放失败：").append(error.errorCodeName)
+                        if (code != null) append("（HTTP ").append(code).append("）")
+                        append("。").append(error.message ?: "媒体流错误")
+                    }
+                }
             }
         }
         exoPlayer.addListener(listener)
@@ -89,11 +120,20 @@ fun VideoPlayerScreen(
         loading = true
         error = null
         playbackError = null
+        backupUrls = emptyList()
+        backupIndex = 0
+        activeAudioUrl = null
         sourceUrl = null
         try {
             val source = BilibiliPlaybackRepository.loadSource(video.aid, video.bvid, video.cid)
             sourceUrl = source.url
-            httpFactory.setDefaultRequestProperties(source.requestHeaders)
+            backupUrls = source.backupVideoUrls
+            backupIndex = 0
+            activeAudioUrl = source.audioUrl
+            httpFactory.setDefaultRequestProperties(source.requestHeaders + mapOf(
+                "Origin" to "https://www.bilibili.com",
+                "Accept" to "*/*",
+            ))
             val mediaItem = MediaItem.fromUri(Uri.parse(source.url))
             if (!source.audioUrl.isNullOrBlank()) {
                 val mediaSourceFactory = DefaultMediaSourceFactory(httpFactory)
