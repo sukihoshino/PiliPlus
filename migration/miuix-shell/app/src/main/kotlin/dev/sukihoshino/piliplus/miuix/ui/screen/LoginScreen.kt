@@ -32,6 +32,7 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableIntStateOf(0) }
+    var qrRefreshKey by remember { mutableIntStateOf(0) }
     var qrUrl by remember { mutableStateOf("") }
     var authCode by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("正在获取二维码…") }
@@ -39,7 +40,7 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
-    LaunchedEffect(mode) {
+    LaunchedEffect(mode, qrRefreshKey) {
         if (mode == 0) {
             try {
                 val qr = BilibiliLoginRepository.createQr()
@@ -70,7 +71,10 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("登录哔哩哔哩", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("扫码登录", "账号 / 短信", "Cookie").forEachIndexed { index, label ->
                         Text(
@@ -89,8 +93,8 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
                     0 -> {
                         if (qrUrl.isNotBlank()) {
                             val bitmap = remember(qrUrl) { BilibiliLoginRepository.qrBitmap(qrUrl) }
-                            Image(bitmap.asImageBitmap(), null, Modifier.size(210.dp).align(Alignment.CenterHorizontally))
-                        } else Box(Modifier.size(210.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) { Text("二维码加载中…") }
+                            Image(bitmap.asImageBitmap(), null, Modifier.size(184.dp).align(Alignment.CenterHorizontally))
+                        } else Box(Modifier.size(184.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) { Text("二维码加载中…") }
                         Text(status, modifier = Modifier.align(Alignment.CenterHorizontally), fontSize = 13.sp)
                     }
                     1 -> {
@@ -137,7 +141,7 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
                     busy = false
                 }
             }) { Text(if (busy) "验证中…" else "登录") }
-            else TextButton(onClick = { if (mode == 1) webView?.reload() else { qrUrl = ""; mode = 0 } }) { Text(if (mode == 1) "刷新页面" else "刷新二维码") }
+            else TextButton(onClick = { if (mode == 1) webView?.reload() else { qrUrl = ""; status = "正在重新获取二维码…"; qrRefreshKey++ } }) { Text(if (mode == 1) "刷新页面" else "刷新二维码") }
         },
         dismissButton = { TextButton(onClick = { webView?.destroy(); onDismiss() }) { Text("取消") } }
     )

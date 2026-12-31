@@ -36,7 +36,7 @@ object BilibiliLoginRepository {
         }
     }
 
-    private fun request(url: String, post: Boolean = false, cookie: String? = null): JSONObject {
+    private fun request(url: String, post: Boolean = false, body: String? = null, cookie: String? = null): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = if (post) "POST" else "GET"
@@ -44,15 +44,26 @@ object BilibiliLoginRepository {
             c.readTimeout = 15000
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
             c.setRequestProperty("Referer", "https://www.bilibili.com/")
+            c.setRequestProperty("Accept", "application/json")
+            if (post) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+                c.outputStream.use { it.write(body.orEmpty().toByteArray(Charsets.UTF_8)) }
+            }
             if (!cookie.isNullOrBlank()) c.setRequestProperty("Cookie", cookie)
-            val stream = if (c.responseCode in 200..299) c.inputStream else c.errorStream
-            return JSONObject(stream.bufferedReader().use { it.readText() })
+            val status = c.responseCode
+            val stream = if (status in 200..299) c.inputStream else c.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (response.trimStart().startsWith("<")) {
+                error("Bilibili 登录接口返回了网页而非 JSON（HTTP $status），请稍后重试")
+            }
+            return JSONObject(response)
         } finally { c.disconnect() }
     }
 
     suspend fun createQr(): LoginQr = withContext(Dispatchers.IO) {
         val q = signed(mapOf("local_id" to "0", "platform" to "android", "mobi_app" to "android_hd"))
-        val root = request("$PASS/passport-tv-login/qrcode/auth_code?$q", true)
+        val root = request("$PASS/passport-tv-login/qrcode/auth_code", true, q)
         check(root.optInt("code") == 0) { root.optString("message", "二维码申请失败") }
         val d = root.getJSONObject("data")
         LoginQr(d.getString("auth_code"), d.getString("url"))
@@ -60,7 +71,7 @@ object BilibiliLoginRepository {
 
     suspend fun pollQr(authCode: String): Pair<Int, String?> = withContext(Dispatchers.IO) {
         val q = signed(mapOf("auth_code" to authCode, "local_id" to "0"))
-        val root = request("$PASS/passport-tv-login/qrcode/poll?$q", true)
+        val root = request("$PASS/passport-tv-login/qrcode/poll", true, q)
         val code = root.optInt("code", -1)
         if (code != 0) return@withContext code to null
         val a = root.getJSONObject("data").getJSONObject("cookie_info").getJSONArray("cookies")

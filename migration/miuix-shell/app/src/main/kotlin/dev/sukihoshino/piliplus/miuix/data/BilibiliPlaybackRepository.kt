@@ -134,14 +134,13 @@ object BilibiliPlaybackRepository {
             "获取 Bilibili WBI 密钥失败：" + (firstFailure?.message ?: "导航接口无响应"),
             firstFailure,
         )
-        if (response.optInt("code", -1) != 0) {
-            error(
-                "获取 Bilibili WBI 密钥失败（" + response.optInt("code") + "）：" +
-                    response.optString("message").ifBlank { "接口拒绝请求" },
-            )
-        }
+        // The unauthenticated nav endpoint commonly returns code=-101 while still
+        // including data.wbi_img. WBI keys are public metadata; do not treat -101 as fatal.
         val wbi = response.optJSONObject("data")?.optJSONObject("wbi_img")
-            ?: error("Bilibili 未返回 WBI 密钥字段")
+            ?: error(
+                "Bilibili 未返回 WBI 密钥（接口代码 " + response.optInt("code", -1) +
+                    "）：" + response.optString("message").ifBlank { "缺少 wbi_img" },
+            )
         val img = fileStem(wbi.optString("img_url"))
         val sub = fileStem(wbi.optString("sub_url"))
         val original = img + sub
