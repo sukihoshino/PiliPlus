@@ -462,22 +462,22 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(1f)
-                    // Keep the detail page opaque, but move it using layout placement
-                    // rather than a clipped graphics layer. The stationary root page
-                    // underneath is therefore always revealed during the gesture.
+                    // Move the complete foreground container, including its opaque
+                    // background. Keeping background outside offset leaves a full-screen
+                    // stationary cover, which hides the settings list underneath.
+                    .offset {
+                        IntOffset(
+                            x = (widthPx * p * backSwipeDirection).roundToInt(),
+                            y = 0,
+                        )
+                    }
                     .background(
                         if (uiMode == AppUiMode.Miuix) {
                             MiuixTheme.colorScheme.surface
                         } else {
                             MaterialTheme.colorScheme.background
                         },
-                    )
-                    .offset {
-                        IntOffset(
-                            x = (widthPx * p * backSwipeDirection).roundToInt(),
-                            y = 0,
-                        )
-                    },
+                    ),
             ) {
                 SettingsCategoryContent(
                     category = activeCategory,
