@@ -519,7 +519,7 @@ private fun DockTabContent(
 }
 
 
-private fun BackdropEffectScope.liquidLens(
+internal fun BackdropEffectScope.liquidLens(
     refractionHeight: Float,
     refractionAmount: Float,
     depthEffect: Boolean = false,

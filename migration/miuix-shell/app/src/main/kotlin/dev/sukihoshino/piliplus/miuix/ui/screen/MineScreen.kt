@@ -82,6 +82,7 @@ fun MineScreen(
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit,
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -208,6 +209,7 @@ fun MineScreen(
     if (showLogin) {
         LoginScreen(
             modifier = modifier,
+            backdrop = backdrop,
             onDismiss = { showLogin = false },
             onLoggedIn = { user ->
                 loggedUser = user

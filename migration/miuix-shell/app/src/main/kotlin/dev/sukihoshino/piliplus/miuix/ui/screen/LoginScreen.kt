@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import top.yukonga.miuix.kmp.blur.Backdrop
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +47,8 @@ import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import dev.sukihoshino.piliplus.miuix.data.LoginCaptchaInfo
 import dev.sukihoshino.piliplus.miuix.data.LoginCaptchaProof
 import dev.sukihoshino.piliplus.miuix.data.LoginCaptchaRequired
+import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassModeTabs
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -118,11 +121,13 @@ private fun LoginCaptchaWebView(
 @Composable
 fun LoginScreen(
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
     onDismiss: () -> Unit,
     onLoggedIn: (BiliUser) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val loginBackdrop = backdrop ?: rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     var mode by remember { mutableIntStateOf(0) } // password, sms, qr, cookie
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -316,49 +321,19 @@ fun LoginScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            modes.forEachIndexed { index, item ->
-                Column(
-                    modifier = Modifier.weight(1f)
-                        .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                        .clickable {
-                            if (mode != index) {
-                                mode = index
-                                status = ""
-                                captchaInfo = null
-                            }
-                        }
-                        .padding(top = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            item.icon,
-                            contentDescription = null,
-                            tint = if (mode == index) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            item.title,
-                            fontSize = 13.sp,
-                            color = if (mode == index) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier.fillMaxWidth(0.56f).height(3.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (mode == index) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surface),
-                    )
+        LiquidGlassModeTabs(
+            items = modes,
+            selectedIndex = mode,
+            onSelect = { index ->
+                if (mode != index) {
+                    mode = index
+                    status = ""
+                    captchaInfo = null
                 }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MiuixTheme.colorScheme.surfaceContainerHigh))
+            },
+            backdrop = loginBackdrop,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        )
 
         if (captchaInfo != null) {
             Column(

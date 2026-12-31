@@ -54,7 +54,7 @@ object BilibiliPlaybackRepository {
                 // Ask for all formats; prefer progressive durl when Bilibili provides it.
                 "fnval" to "4048",
                 "fnver" to "0",
-                "fourk" to "0",
+                "fourk" to if (requestedQuality >= 80) "1" else "0",
             ).filterValues { it.isNotBlank() }.toMutableMap()
             params["wts"] = (System.currentTimeMillis() / 1000L).toString()
             val query = params.toSortedMap().entries.joinToString("&") { (key, value) ->

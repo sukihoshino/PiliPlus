@@ -76,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -320,6 +321,7 @@ private fun MiuixShellLayer(
                     onUiModeChange = onUiModeChange,
                     onPlayerVisibilityChanged = { playerVisible = it },
                     onSelectTab = onSelectTab,
+                    backdrop = backdrop,
                 )
             }
         }
@@ -363,6 +365,7 @@ private fun MiuixPageContent(
     onUiModeChange: (AppUiMode) -> Unit,
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
     onSelectTab: (AppTab) -> Unit,
+    backdrop: Backdrop,
 ) {
     when {
         showSettings -> SettingsScreen(
@@ -383,6 +386,7 @@ private fun MiuixPageContent(
             modifier = modifier,
             onOpenSettings = onOpenSettings,
             onPlayerVisibilityChanged = onPlayerVisibilityChanged,
+            backdrop = backdrop,
         )
         else -> PlaceholderScreen(
             title = selectedTab.title,

@@ -1,6 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import android.net.Uri
+import android.content.pm.ActivityInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -45,9 +49,12 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
+import androidx.media3.ui.AspectRatioFrameLayout
 import dev.sukihoshino.piliplus.miuix.data.BilibiliPlaybackRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun VideoPlayerScreen(
@@ -71,9 +78,20 @@ fun VideoPlayerScreen(
     var audioMenu by remember { mutableStateOf(false) }
     var decoderMenu by remember { mutableStateOf(false) }
     var decoderMode by remember { mutableStateOf("自动") }
+    var speedMenu by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf(1f) }
+    var aspectMenu by remember { mutableStateOf(false) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var repeatOne by remember { mutableStateOf(false) }
+    var refreshAttempts by remember(video.aid, video.bvid) { mutableIntStateOf(0) }
+    val playerScope = rememberCoroutineScope()
 
     val httpFactory = remember {
-        DefaultHttpDataSource.Factory().setUserAgent(
+        DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setUserAgent(
             "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
         ).setDefaultRequestProperties(
             mapOf(
@@ -110,21 +128,60 @@ fun VideoPlayerScreen(
             }
     }
 
-    DisposableEffect(exoPlayer) {
+    val createMediaSource: (dev.sukihoshino.piliplus.miuix.data.PlaybackSource) -> androidx.media3.exoplayer.source.MediaSource = { source ->
+        httpFactory.setDefaultRequestProperties(source.requestHeaders + mapOf(
+            "Referer" to "https://www.bilibili.com/video/${video.bvid}",
+            "Origin" to "https://www.bilibili.com",
+            "Accept" to "*/*",
+            "Accept-Language" to "zh-CN,zh;q=0.9,en;q=0.8",
+        ))
+        val factory = DefaultMediaSourceFactory(httpFactory)
+        val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.url)))
+        if (!source.audioUrl.isNullOrBlank()) {
+            val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.audioUrl)))
+            MergingMediaSource(videoSource, audioSource)
+        } else videoSource
+    }
+
+    DisposableEffect(exoPlayer, selectedQuality, selectedAudioQuality) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 val httpError = generateSequence(error as Throwable?) { it.cause }
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()
                 val code = httpError?.responseCode
+                if (code == 403 && refreshAttempts < 1) {
+                    refreshAttempts += 1
+                    val resumePosition = exoPlayer.currentPosition
+                    playbackError = "CDN 返回 HTTP 403，正在刷新播放地址并尝试兼容画质…"
+                    playerScope.launch {
+                        runCatching {
+                            val retryQuality = if (selectedQuality > 32) 32 else selectedQuality
+                            BilibiliPlaybackRepository.loadSource(
+                                context, video.aid, video.bvid, video.cid, retryQuality, selectedAudioQuality,
+                            )
+                        }.onSuccess { refreshed ->
+                            sourceUrl = refreshed.url
+                            backupUrls = refreshed.backupVideoUrls
+                            backupIndex = 0
+                            activeAudioUrl = refreshed.audioUrl
+                            exoPlayer.setMediaSource(createMediaSource(refreshed))
+                            exoPlayer.prepare()
+                            exoPlayer.seekTo(resumePosition)
+                            exoPlayer.play()
+                            playbackError = null
+                        }.onFailure { refreshFailure ->
+                            playbackError = "HTTP 403：刷新播放地址失败（${refreshFailure.message ?: "无可用地址"}）"
+                        }
+                    }
+                    return
+                }
                 if (backupIndex < backupUrls.size) {
                     val backup = backupUrls[backupIndex++]
                     val factory = DefaultMediaSourceFactory(httpFactory)
                     val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(backup)))
                     if (!activeAudioUrl.isNullOrBlank()) {
-                        val audioSource = factory.createMediaSource(
-                            MediaItem.fromUri(Uri.parse(activeAudioUrl)),
-                        )
+                        val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(activeAudioUrl)))
                         exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
                     } else {
                         exoPlayer.setMediaSource(videoSource)
@@ -167,18 +224,10 @@ fun VideoPlayerScreen(
                 "Origin" to "https://www.bilibili.com",
                 "Accept" to "*/*",
             ))
-            val mediaItem = MediaItem.fromUri(Uri.parse(source.url))
-            if (!source.audioUrl.isNullOrBlank()) {
-                val mediaSourceFactory = DefaultMediaSourceFactory(httpFactory)
-                val videoSource = mediaSourceFactory.createMediaSource(mediaItem)
-                val audioSource = mediaSourceFactory.createMediaSource(
-                    MediaItem.fromUri(Uri.parse(source.audioUrl)),
-                )
-                exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
-            } else {
-                exoPlayer.setMediaItem(mediaItem)
-            }
+            exoPlayer.setMediaSource(createMediaSource(source))
             exoPlayer.prepare()
+            exoPlayer.setPlaybackSpeed(speed)
+            exoPlayer.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             exoPlayer.play()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -221,10 +270,14 @@ fun VideoPlayerScreen(
                         PlayerView(viewContext).apply {
                             useController = true
                             keepScreenOn = true
+                            this.resizeMode = resizeMode
                             player = exoPlayer
                         }
                     },
-                    update = { it.player = exoPlayer },
+                    update = {
+                        it.player = exoPlayer
+                        it.resizeMode = resizeMode
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (loading) {
@@ -247,24 +300,80 @@ fun VideoPlayerScreen(
             )
         }
 
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box {
-                TextButton(onClick = { qualityMenu = true }) { Text("画质：${qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: "${selectedQuality}P"}") }
+                TextButton(onClick = { qualityMenu = true }) {
+                    Text("画质：" + (qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: "${selectedQuality}P"))
+                }
                 DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
-                    qualityOptions.forEach { option -> DropdownMenuItem(text = { Text(option.second) },
-                        onClick = { qualityMenu = false; selectedQuality = option.first }) }
+                    qualityOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.second) }, onClick = {
+                            qualityMenu = false
+                            selectedQuality = option.first
+                        })
+                    }
                 }
             }
             Box {
-                TextButton(onClick = { audioMenu = true }) { Text("音质：${audioOptions.firstOrNull { it.first == selectedAudioQuality }?.second ?: "自动"}") }
+                TextButton(onClick = { audioMenu = true }) {
+                    Text("音质：" + (audioOptions.firstOrNull { it.first == selectedAudioQuality }?.second ?: "自动"))
+                }
                 DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
-                    audioOptions.forEach { option -> DropdownMenuItem(text = { Text(option.second) },
-                        onClick = { audioMenu = false; selectedAudioQuality = option.first }) }
+                    audioOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.second) }, onClick = {
+                            audioMenu = false
+                            selectedAudioQuality = option.first
+                        })
+                    }
                 }
             }
             Box {
-                TextButton(onClick = { decoderMenu = true }) { Text("解码：$decoderMode") }
+                TextButton(onClick = { speedMenu = true }) { Text("倍速：" + speed + "x") }
+                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f).forEach { value ->
+                        DropdownMenuItem(text = { Text(value.toString() + "x") }, onClick = {
+                            speed = value
+                            exoPlayer.setPlaybackSpeed(value)
+                            speedMenu = false
+                        })
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = {
+                    repeatOne = !repeatOne
+                    exoPlayer.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                }) { Text(if (repeatOne) "单集循环" else "循环关闭") }
+            }
+            Box {
+                TextButton(onClick = {
+                    TrackSelectionDialogBuilder(context, "字幕", exoPlayer, C.TRACK_TYPE_TEXT).build().show()
+                }) { Text("字幕") }
+            }
+            Box {
+                TextButton(onClick = { aspectMenu = true }) { Text("画面比例") }
+                DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
+                    listOf(
+                        "适应" to AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                        "裁切填充" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                        "拉伸" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                        "固定宽度" to AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,
+                        "固定高度" to AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT,
+                    ).forEach { (label, value) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            resizeMode = value
+                            aspectMenu = false
+                        })
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = { decoderMenu = true }) { Text("解码：" + decoderMode) }
                 DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
                     listOf("自动", "优先硬解", "优先软解").forEach { mode ->
                         DropdownMenuItem(text = { Text(mode) }, onClick = {
