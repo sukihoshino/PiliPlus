@@ -82,7 +82,7 @@ fun MineScreen(
         )
     }
     fun notReady(name: String) {
-        Toast.makeText(context, "$name功能正在迁移中", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "${name}功能正在迁移中", Toast.LENGTH_SHORT).show()
     }
 
     LazyColumn(
