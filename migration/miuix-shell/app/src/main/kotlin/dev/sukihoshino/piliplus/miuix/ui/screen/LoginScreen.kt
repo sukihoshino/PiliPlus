@@ -66,7 +66,39 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
                 }
             } catch (e: Exception) { status = e.message ?: "二维码获取失败" }
         }
+    } 
+
+    // Login can complete on Passport without redirecting to www.bilibili.com.
+    // Watch the shared WebView cookie jar and validate the resulting app session.
+    LaunchedEffect(mode) {
+        if (mode == 1) {
+            val manager = CookieManager.getInstance()
+            repeat(120) {
+                delay(1500)
+                manager.flush()
+                val domains = listOf(
+                    "https://www.bilibili.com",
+                    "https://passport.bilibili.com",
+                    "https://account.bilibili.com",
+                )
+                val merged = domains.flatMap { manager.getCookie(it).orEmpty().split(";") }
+                    .map { it.trim() }
+                    .filter { it.contains("=") }
+                    .distinctBy { it.substringBefore("=") }
+                    .joinToString("; ")
+                if (merged.contains("SESSDATA=") && merged.contains("bili_jct=")) {
+                    val result = runCatching { BilibiliLoginRepository.saveCookie(context, merged) }
+                    result.onSuccess {
+                        onLoggedIn(it)
+                        onDismiss()
+                    }
+                    if (result.isSuccess) return@LaunchedEffect
+                    status = result.exceptionOrNull()?.message ?: "验证登录状态失败"
+                }
+            }
+        }
     }
+
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -120,7 +152,11 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
                                 WebView(ctx).apply {
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
-                                    CookieManager.getInstance().setAcceptCookie(true)
+                                    CookieManager.getInstance().apply {
+                                        setAcceptCookie(true)
+                                        setAcceptThirdPartyCookies(this@apply, true)
+                                    }
+                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                     webViewClient = object : WebViewClient() {
                                         override fun onPageFinished(view: WebView, url: String) {
                                             if (url.startsWith("https://www.bilibili.com/") || url.startsWith("https://space.bilibili.com/")) {

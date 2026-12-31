@@ -102,6 +102,9 @@ object BilibiliLoginRepository {
         return user
     }
 
+    fun storedCookie(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("cookie", "").orEmpty()
+
     suspend fun currentUser(context: Context): BiliUser? {
         val cookie = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("cookie", "").orEmpty()
         return if (cookie.isBlank()) null else runCatching { validateCookie(cookie) }.getOrNull()

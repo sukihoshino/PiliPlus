@@ -17,6 +17,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,6 +41,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import dev.sukihoshino.piliplus.miuix.data.BilibiliPlaybackRepository
+import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import kotlinx.coroutines.CancellationException
 
@@ -51,6 +55,8 @@ fun VideoPlayerScreen(
     var loading by remember(video.aid, video.bvid) { mutableStateOf(true) }
     var error by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var sourceUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var speedMenu by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableStateOf(1f) }
 
     val httpFactory = remember {
         DefaultHttpDataSource.Factory().setUserAgent(
@@ -74,6 +80,7 @@ fun VideoPlayerScreen(
         error = null
         sourceUrl = null
         try {
+            BilibiliPlaybackRepository.setLoginCookie(BilibiliLoginRepository.storedCookie(context))
             val source = BilibiliPlaybackRepository.loadSource(video.aid, video.bvid, video.cid)
             sourceUrl = source.url
             exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(source.url)))
@@ -133,6 +140,30 @@ fun VideoPlayerScreen(
                     color = Color.White,
                     modifier = Modifier.padding(20.dp),
                 )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF151515)).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Box {
+                TextButton(onClick = { speedMenu = true }) {
+                    Text("${playbackSpeed}x", color = Color.White)
+                }
+                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                        DropdownMenuItem(
+                            text = { Text(if (speed == 1f) "正常" else "${speed}x") },
+                            onClick = {
+                                playbackSpeed = speed
+                                exoPlayer.setPlaybackSpeed(speed)
+                                speedMenu = false
+                            },
+                        )
+                    }
+                }
             }
         }
 
