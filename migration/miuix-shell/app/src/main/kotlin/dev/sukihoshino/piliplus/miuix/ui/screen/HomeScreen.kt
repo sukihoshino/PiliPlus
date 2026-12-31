@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -60,6 +61,8 @@ fun HomeScreen(
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var videos by remember { mutableStateOf(BilibiliHomeRepository.cachedRecommendations()) }
+    var selectedFeed by remember { mutableStateOf("推荐") }
+    var hotPage by remember { mutableStateOf(1) }
     var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -78,15 +81,25 @@ fun HomeScreen(
         if (index == 0) refreshing = true
         errorMessage = null
         try {
-            BilibiliHomeRepository.loadRecommendations(index)
-            if (index == 0) {
-                videos = BilibiliHomeRepository.cachedRecommendations()
-                refreshIndex = videos.size
-                lastAutoLoadIndex = -1
-            } else {
-                videos = BilibiliHomeRepository.cachedRecommendations()
-                refreshIndex = videos.size
+            when (selectedFeed) {
+                "推荐" -> {
+                    BilibiliHomeRepository.loadRecommendations(index)
+                    videos = BilibiliHomeRepository.cachedRecommendations()
+                    refreshIndex = videos.size
+                }
+                "热门" -> {
+                    val page = if (index == 0) 1 else hotPage + 1
+                    BilibiliHomeRepository.loadHot(page)
+                    videos = BilibiliHomeRepository.cachedHot()
+                    hotPage = page
+                    refreshIndex = videos.size
+                }
+                else -> {
+                    videos = emptyList()
+                    errorMessage = "$selectedFeed 分类正在迁移中"
+                }
             }
+            if (index == 0) lastAutoLoadIndex = -1
         } catch (error: Exception) {
             errorMessage = error.message ?: "网络请求失败，请稍后重试"
         } finally {
@@ -174,10 +187,26 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { HomeHeader() }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            HomeFeedTabs(
+                selected = selectedFeed,
+                onSelect = { tab ->
+                    if (selectedFeed != tab) {
+                        selectedFeed = tab
+                        videos = if (tab == "推荐") BilibiliHomeRepository.cachedRecommendations()
+                            else if (tab == "热门") BilibiliHomeRepository.cachedHot() else emptyList()
+                        hotPage = 1
+                        refreshIndex = videos.size
+                        lastAutoLoadIndex = -1
+                        scope.launch { loadFeed(0) }
+                    }
+                },
+            )
+        }
         if (errorMessage != null && videos.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 FeedMessage(
-                    title = "首页推荐暂时不可用",
+                    title = if (selectedFeed == "推荐") "首页推荐暂时不可用" else "$selectedFeed 暂时不可用",
                     message = errorMessage ?: "请检查网络连接后重试",
                     action = "重新加载",
                     onAction = { scope.launch { loadFeed(0) } },
@@ -258,6 +287,41 @@ private fun HomeHeader() {
             }
         }
         Text(text = "推荐视频", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun HomeFeedTabs(selected: String, onSelect: (String) -> Unit) {
+    val tabs = listOf("直播", "推荐", "热门", "分区", "番剧", "影视")
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { tab ->
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelect(tab) }
+                    .padding(horizontal = 7.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = tab,
+                    color = if (selected == tab) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected == tab) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Box(
+                    modifier = Modifier
+                        .width(24.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected == tab) MiuixTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent),
+                )
+            }
+        }
     }
 }
 

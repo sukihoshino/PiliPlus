@@ -27,6 +27,78 @@ object BilibiliHomeRepository {
     fun cachedRecommendations(): List<HomeVideo> = recommendationCache
 
     private const val FEED_URL = "https://app.bilibili.com/x/v2/feed/index"
+    @Volatile
+    private var hotCache: List<HomeVideo> = emptyList()
+
+    fun cachedHot(): List<HomeVideo> = hotCache
+
+    suspend fun loadHot(page: Int = 1): List<HomeVideo> = withContext(Dispatchers.IO) {
+        val url = URL("https://api.bilibili.com/x/web-interface/popular?pn=$page&ps=20")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Referer", "https://www.bilibili.com/")
+        }
+        try {
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) error("热门视频接口 HTTP $status")
+            val root = JSONObject(body)
+            val code = root.optInt("code", -1)
+            if (code != 0) error(root.optString("message").ifBlank { "热门视频接口错误（$code）" })
+            val list = root.optJSONObject("data")?.optJSONArray("list")
+                ?: error("热门视频接口未返回列表")
+            val result = buildList {
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val aid = item.optLong("aid")
+                    val title = item.optString("title").trim()
+                    val cover = item.optString("pic")
+                    if (aid <= 0L || title.isBlank() || cover.isBlank()) continue
+                    val owner = item.optJSONObject("owner")
+                    val stat = item.optJSONObject("stat")
+                    add(
+                        HomeVideo(
+                            aid = aid,
+                            bvid = item.optString("bvid"),
+                            cid = 0L,
+                            title = title,
+                            cover = cover.replace("http://", "https://"),
+                            author = owner?.optString("name").orEmpty(),
+                            authorId = owner?.optLong("mid") ?: 0L,
+                            durationSeconds = parseDuration(item.optString("duration")),
+                            views = compactCount(stat?.optLong("view") ?: 0L),
+                            danmaku = compactCount(stat?.optLong("danmaku") ?: 0L),
+                        )
+                    )
+                }
+            }
+            hotCache = if (page <= 1) result else hotCache + result
+            result
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseDuration(value: String): Int {
+        val parts = value.split(":").mapNotNull { it.toIntOrNull() }
+        return when (parts.size) {
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            2 -> parts[0] * 60 + parts[1]
+            else -> 0
+        }
+    }
+
+    private fun compactCount(value: Long): String = when {
+        value >= 100_000_000 -> "%.1f亿".format(value / 100_000_000.0)
+        value >= 10_000 -> "%.1f万".format(value / 10_000.0)
+        else -> value.toString()
+    }
+
 
     suspend fun loadRecommendations(index: Int = 0): List<HomeVideo> = withContext(Dispatchers.IO) {
         val params = linkedMapOf(
