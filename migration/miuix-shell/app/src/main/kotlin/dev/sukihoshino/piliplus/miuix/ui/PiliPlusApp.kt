@@ -319,6 +319,7 @@ private fun MiuixShellLayer(
                     onOverlayVisibilityChanged = onSettingsOverlayVisibilityChange,
                     onUiModeChange = onUiModeChange,
                     onPlayerVisibilityChanged = { playerVisible = it },
+                    onSelectTab = onSelectTab,
                 )
             }
         }
@@ -361,6 +362,7 @@ private fun MiuixPageContent(
     onOverlayVisibilityChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
+    onSelectTab: (AppTab) -> Unit,
 ) {
     when {
         showSettings -> SettingsScreen(
