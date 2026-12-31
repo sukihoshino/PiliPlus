@@ -63,7 +63,7 @@ object BilibiliLoginRepository {
 
     suspend fun createQr(): LoginQr = withContext(Dispatchers.IO) {
         val q = signed(mapOf("local_id" to "0", "platform" to "android", "mobi_app" to "android_hd"))
-        val root = request("$PASS/passport-tv-login/qrcode/auth_code", true, q)
+        val root = request("$PASS/x/passport-tv-login/qrcode/auth_code", true, q)
         check(root.optInt("code") == 0) { root.optString("message", "二维码申请失败") }
         val d = root.getJSONObject("data")
         LoginQr(d.getString("auth_code"), d.getString("url"))
@@ -71,7 +71,7 @@ object BilibiliLoginRepository {
 
     suspend fun pollQr(authCode: String): Pair<Int, String?> = withContext(Dispatchers.IO) {
         val q = signed(mapOf("auth_code" to authCode, "local_id" to "0"))
-        val root = request("$PASS/passport-tv-login/qrcode/poll", true, q)
+        val root = request("$PASS/x/passport-tv-login/qrcode/poll", true, q)
         val code = root.optInt("code", -1)
         if (code != 0) return@withContext code to null
         val a = root.getJSONObject("data").getJSONObject("cookie_info").getJSONArray("cookies")

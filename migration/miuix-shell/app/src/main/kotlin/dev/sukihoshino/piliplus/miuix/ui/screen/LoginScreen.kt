@@ -59,6 +59,7 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
                         }
                         86038 -> { status = "二维码已过期，请重新获取"; break }
                         86090 -> status = "已扫码，请在手机上确认"
+                        86039 -> status = "等待扫码确认"
                         86101 -> status = "等待扫码"
                         else -> status = "登录状态：${result.first}"
                     }
@@ -77,16 +78,31 @@ fun LoginScreen(onDismiss: () -> Unit, onLoggedIn: (BiliUser) -> Unit) {
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("扫码登录", "账号 / 短信", "Cookie").forEachIndexed { index, label ->
-                        Text(
-                            label,
-                            modifier = Modifier.weight(1f).background(
-                                if (mode == index) MiuixTheme.colorScheme.primary.copy(alpha = .14f)
-                                else MiuixTheme.colorScheme.surfaceContainer,
-                                RoundedCornerShape(10.dp)
-                            ).clickable { mode = index }.padding(vertical = 10.dp),
-                            color = if (mode == index) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-                            fontSize = 12.sp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .background(
+                                    if (mode == index) MiuixTheme.colorScheme.primary.copy(alpha = .18f)
+                                    else MiuixTheme.colorScheme.surfaceContainer,
+                                    RoundedCornerShape(10.dp),
+                                )
+                                .clickable {
+                                    if (mode != index) {
+                                        webView?.stopLoading()
+                                        mode = index
+                                    }
+                                }
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                color = if (mode == index) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 when (mode) {
