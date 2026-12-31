@@ -107,6 +107,22 @@ private sealed interface SettingEntry {
         val minimum: Float = 1f,
     ) : SettingEntry
 
+    data class IntegerChoice(
+        val key: String,
+        override val title: String,
+        override val description: String? = null,
+        val values: List<Int>,
+        val defaultValue: Int = 0,
+        val suffix: String = "",
+    ) : SettingEntry
+
+    data class TextValue(
+        val key: String,
+        override val title: String,
+        override val description: String? = null,
+        val defaultValue: String = "",
+    ) : SettingEntry
+
     data class Action(
         override val title: String,
         override val description: String? = null,
@@ -136,6 +152,20 @@ private fun decimal(
     minimum: Float = 1f,
 ) = SettingEntry.Decimal(key, title, description, defaultValue, minimum)
 
+private fun intChoice(
+    key: String,
+    title: String,
+    values: List<Int>,
+    description: String? = null,
+    suffix: String = "",
+) = SettingEntry.IntegerChoice(key, title, description, values, 0, suffix)
+
+private fun textValue(
+    key: String,
+    title: String,
+    description: String? = null,
+) = SettingEntry.TextValue(key, title, description)
+
 private fun action(title: String, description: String? = null) =
     SettingEntry.Action(title, description)
 
@@ -157,16 +187,16 @@ private enum class SettingCategory(
         "推荐流设置",
         "推荐来源、刷新保留与内容过滤",
         listOf(
-            choice("rcmd_source", "首页推荐来源", listOf("自动", "App 推荐", "Web 推荐")),
-            toggle("save_last_data", "保留首页推荐刷新", "下拉刷新时保留上次内容。", true),
-            toggle("saved_rcmd_tip", "显示上次看到位置提示", "保留上次推荐时显示刷新位置提示。", true),
-            choice("filter_like_rate", "点赞率过滤", listOf("关闭", "低于 1%", "低于 2%", "低于 5%", "低于 10%"), "关闭"),
-            action("标题关键词过滤", "配置需要过滤的视频标题关键词。"),
-            action("分区关键词过滤", "配置需要过滤的视频分区关键词。"),
-            choice("filter_duration", "视频时长过滤", listOf("关闭", "短于 1 分钟", "短于 3 分钟", "长于 30 分钟"), "关闭"),
-            choice("filter_view_count", "播放量过滤", listOf("关闭", "低于 1 千", "低于 1 万", "低于 10 万"), "关闭"),
-            toggle("exempt_followed_filter", "已关注 UP 豁免推荐过滤", "已关注用户发布的内容不会被过滤。", true),
-            toggle("filter_related_video", "过滤器也应用于详情页相关视频"),
+            choice("rcmdSource", "首页推荐来源", listOf("App 端", "Web 端", "桌面端 / PC"), "Web 端"),
+            toggle("enableSaveLastData", "保留首页推荐刷新", "下拉刷新时保留上次内容。", true),
+            toggle("savedRcmdTip", "显示上次看到位置提示", "保留上次推荐时显示刷新位置提示。", true),
+            intChoice("minLikeRatioForRecommend", "点赞率过滤", listOf(0, 1, 2, 3, 4), "过滤掉点赞率低于设定值的视频", "%"),
+            textValue("banWordForRecommend", "标题关键词过滤", "使用 | 分隔关键词，作用于推荐、热门、分区及相关视频。"),
+            textValue("banWordForZone", "分区关键词过滤", "使用 | 分隔关键词，作用于 App 推荐、热门和分区。"),
+            intChoice("minDurationForRcmd", "视频时长过滤", listOf(0, 30, 60, 90, 120), "过滤短于设定时长的视频", "s"),
+            intChoice("minPlayForRcmd", "播放量过滤", listOf(0, 50, 100, 500, 1000), "过滤播放量低于设定值的视频"),
+            toggle("exemptFilterForFollowed", "已关注 UP 豁免推荐过滤", "推荐中已关注用户发布的内容不会被过滤。", true),
+            toggle("applyFilterToRelatedVideos", "过滤器也应用于详情页相关视频", "开启后过滤规则也会作用于详情页相关视频。", true),
         ),
     ),
     VIDEO(
@@ -803,6 +833,8 @@ private fun SettingEntryRow(
         is SettingEntry.Toggle -> ToggleSettingRow(entry, uiMode)
         is SettingEntry.Choice -> ChoiceSettingRow(entry, uiMode, onOverlayVisibilityChanged)
         is SettingEntry.Decimal -> DecimalSettingRow(entry, uiMode, onOverlayVisibilityChanged)
+        is SettingEntry.IntegerChoice -> IntegerChoiceSettingRow(entry, uiMode, onOverlayVisibilityChanged)
+        is SettingEntry.TextValue -> TextValueSettingRow(entry, uiMode, onOverlayVisibilityChanged)
         is SettingEntry.Action -> ActionSettingRow(entry, uiMode, onOverlayVisibilityChanged)
     }
 }
@@ -925,6 +957,49 @@ private fun ChoiceSettingRow(
     }
 }
 
+@Composable
+private fun IntegerChoiceSettingRow(
+    entry: SettingEntry.IntegerChoice,
+    uiMode: AppUiMode,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var selected by remember(entry.key) { mutableStateOf(NativeSettingsStore.getInt(context, entry.key, entry.defaultValue)) }
+    val labels = entry.values.map { if (it == 0) "关闭" else "${it}${entry.suffix}" }
+    val selectedIndex = entry.values.indexOf(selected).coerceAtLeast(0)
+    if (uiMode == AppUiMode.Miuix) {
+        OverlayDropdownPreference(
+            title = entry.title, summary = entry.description, items = labels,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = { index -> entry.values.getOrNull(index)?.let { selected = it; NativeSettingsStore.putInt(context, entry.key, it) } },
+            modifier = Modifier.fillMaxWidth(), onExpandedChange = onOverlayVisibilityChanged,
+        )
+    } else {
+        var showDialog by rememberSaveable(entry.key) { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().clickable { showDialog = true; onOverlayVisibilityChanged(true) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(entry.title, style = MaterialTheme.typography.bodyLarge); entry.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            TextButton(onClick = { showDialog = true; onOverlayVisibilityChanged(true) }) { Text(labels.getOrElse(selectedIndex) { "关闭" }) }
+        }
+        if (showDialog) AlertDialog(onDismissRequest = { showDialog = false; onOverlayVisibilityChanged(false) }, title = { Text(entry.title) }, text = { Column { labels.forEachIndexed { index, label -> TextButton(onClick = { selected = entry.values[index]; NativeSettingsStore.putInt(context, entry.key, selected); showDialog = false; onOverlayVisibilityChanged(false) }, modifier = Modifier.fillMaxWidth()) { Text(label, modifier = Modifier.fillMaxWidth()) } } } }, confirmButton = { TextButton(onClick = { showDialog = false; onOverlayVisibilityChanged(false) }) { Text("关闭") } })
+    }
+}
+
+@Composable
+private fun TextValueSettingRow(
+    entry: SettingEntry.TextValue,
+    uiMode: AppUiMode,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var value by remember(entry.key) { mutableStateOf(NativeSettingsStore.getString(context, entry.key, entry.defaultValue)) }
+    var editText by remember(entry.key) { mutableStateOf(value) }
+    var showDialog by rememberSaveable(entry.key) { mutableStateOf(false) }
+    val open = { editText = value; showDialog = true; onOverlayVisibilityChanged(true) }
+    val close = { showDialog = false; onOverlayVisibilityChanged(false) }
+    if (uiMode == AppUiMode.Miuix) ArrowPreference(title = entry.title, summary = if (value.isBlank()) entry.description else value, onClick = { open() }, holdDownState = showDialog)
+    else Row(Modifier.fillMaxWidth().clickable { open() }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(entry.title); Text(if (value.isBlank()) entry.description.orEmpty() else value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }; TextButton(onClick = { open() }) { Text("编辑") } }
+    if (showDialog) AlertDialog(onDismissRequest = { close() }, title = { Text(entry.title) }, text = { OutlinedTextField(value = editText, onValueChange = { editText = it }, minLines = 2, maxLines = 4, label = { Text("使用 | 分隔关键词") }) }, confirmButton = { TextButton(onClick = { value = editText; NativeSettingsStore.putString(context, entry.key, value); close() }) { Text("保存") } }, dismissButton = { TextButton(onClick = { close() }) { Text("取消") } })
+}
 @Composable
 private fun DecimalSettingRow(
     entry: SettingEntry.Decimal,
