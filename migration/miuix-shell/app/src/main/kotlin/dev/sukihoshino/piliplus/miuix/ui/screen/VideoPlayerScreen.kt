@@ -69,6 +69,8 @@ fun VideoPlayerScreen(
     var audioOptions by remember(video.aid, video.bvid) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
     var qualityMenu by remember { mutableStateOf(false) }
     var audioMenu by remember { mutableStateOf(false) }
+    var decoderMenu by remember { mutableStateOf(false) }
+    var decoderMode by remember { mutableStateOf("自动") }
 
     val httpFactory = remember {
         DefaultHttpDataSource.Factory().setUserAgent(
