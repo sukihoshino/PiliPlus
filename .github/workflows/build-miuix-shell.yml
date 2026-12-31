@@ -82,7 +82,7 @@ jobs:
           CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')
           echo "### APK signing" >> "$GITHUB_STEP_SUMMARY"
           echo "- Mode: persistent private release keystore" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Certificate SHA-256: `$CERT_SHA256`" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "- Certificate SHA-256: $CERT_SHA256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
