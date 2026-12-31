@@ -59,7 +59,7 @@ fun VideoPlayerScreen(
             mapOf("Referer" to "https://www.bilibili.com/"),
         )
     }
-    val player = remember {
+    val exoPlayer = remember {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .build()
@@ -76,9 +76,9 @@ fun VideoPlayerScreen(
         try {
             val source = BilibiliPlaybackRepository.loadSource(video.aid, video.bvid, video.cid)
             sourceUrl = source.url
-            player.setMediaItem(MediaItem.fromUri(Uri.parse(source.url)))
-            player.prepare()
-            player.play()
+            exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(source.url)))
+            exoPlayer.prepare()
+            exoPlayer.play()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -88,8 +88,8 @@ fun VideoPlayerScreen(
         }
     }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    DisposableEffect(exoPlayer) {
+        onDispose { exoPlayer.release() }
     }
 
     Column(
@@ -119,10 +119,10 @@ fun VideoPlayerScreen(
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
                             useController = true
-                            player = player
+                            player = exoPlayer
                         }
                     },
-                    update = { it.player = player },
+                    update = { it.player = exoPlayer },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (loading) {
