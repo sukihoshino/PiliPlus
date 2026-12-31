@@ -50,6 +50,7 @@ import dev.sukihoshino.piliplus.miuix.data.LoginCaptchaRequired
 import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassModeTabs
 import dev.sukihoshino.piliplus.miuix.ui.components.LiquidGlassModeItem
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -167,6 +168,8 @@ fun LoginScreen(
             try {
                 val user = BilibiliLoginRepository.loginByPassword(context, username.trim(), password, proof)
                 completeLogin(user)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (captcha: LoginCaptchaRequired) {
                 captchaPurpose = 0
                 captchaInfo = captcha.captcha
@@ -189,6 +192,8 @@ fun LoginScreen(
                 smsCooldownUntil = System.currentTimeMillis() + 60_000L
                 smsExpiresAt = System.currentTimeMillis() + 5 * 60_000L
                 status = "验证码已发送，请注意查收"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (captcha: LoginCaptchaRequired) {
                 captchaPurpose = 1
                 captchaInfo = captcha.captcha
@@ -219,6 +224,8 @@ fun LoginScreen(
                     captchaKey,
                 )
                 completeLogin(user)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
                 status = failure.message ?: "短信登录失败"
             } finally {
@@ -280,6 +287,8 @@ fun LoginScreen(
                         else -> status = "登录状态：" + result.first
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 status = e.message ?: "二维码获取失败"
             }

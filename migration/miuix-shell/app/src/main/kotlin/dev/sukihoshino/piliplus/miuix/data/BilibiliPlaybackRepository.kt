@@ -16,6 +16,7 @@ data class PlaybackSource(
     val requestHeaders: Map<String, String>,
     val audioUrl: String? = null,
     val backupVideoUrls: List<String> = emptyList(),
+    val backupAudioUrls: List<String> = emptyList(),
     val audioQualityId: Int = 0,
     val videoQualities: List<Pair<Int, String>> = emptyList(),
     val audioQualities: List<Pair<Int, String>> = emptyList(),
@@ -112,6 +113,11 @@ object BilibiliPlaybackRepository {
                 .ifBlank { dashVideo?.optString("base_url").orEmpty() }
             val audioUrl = dashAudio?.optString("baseUrl").orEmpty()
                 .ifBlank { dashAudio?.optString("base_url").orEmpty() }
+            val backupAudioUrls = dashAudio?.let { audio ->
+                val backups = audio.optJSONArray("backupUrl") ?: audio.optJSONArray("backup_url")
+                if (backups == null) emptyList() else
+                    (0 until backups.length()).map { backups.optString(it) }.filter { it.isNotBlank() }
+            }.orEmpty()
             if (source.isBlank() && videoUrl.isBlank()) {
                 error("Bilibili 未返回可播放地址（游客模式可能受清晰度或版权限制）")
             }
@@ -137,6 +143,7 @@ object BilibiliPlaybackRepository {
                 },
                 audioUrl = audioUrl.takeIf { videoUrl.isNotBlank() && it.isNotBlank() },
                 backupVideoUrls = backupVideoUrls,
+                backupAudioUrls = backupAudioUrls,
                 audioQualityId = dashAudio?.optInt("id") ?: 0,
                 videoQualities = videoQualities,
                 audioQualities = audioQualities,

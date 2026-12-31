@@ -71,6 +71,9 @@ fun VideoPlayerScreen(
     var playbackError by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var backupUrls by remember(video.aid, video.bvid) { mutableStateOf<List<String>>(emptyList()) }
     var backupIndex by remember(video.aid, video.bvid) { mutableStateOf(0) }
+    var backupAudioUrls by remember(video.aid, video.bvid) { mutableStateOf<List<String>>(emptyList()) }
+    var audioBackupIndex by remember(video.aid, video.bvid) { mutableStateOf(0) }
+    var activeVideoUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var activeAudioUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var selectedQuality by remember(video.aid, video.bvid) { mutableStateOf(80) }
     var selectedAudioQuality by remember(video.aid, video.bvid) { mutableStateOf(30232) }
@@ -152,34 +155,60 @@ fun VideoPlayerScreen(
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()
                 val code = httpError?.responseCode
-                if (code == 403 && refreshAttempts < 1) {
+                if (code == 403 && refreshAttempts < 2) {
+                    val attempt = refreshAttempts
                     refreshAttempts += 1
                     val resumePosition = exoPlayer.currentPosition
-                    playbackError = "CDN 返回 HTTP 403，正在刷新播放地址并尝试兼容画质…"
+                    val retryQuality = if (attempt == 0) {
+                        selectedQuality
+                    } else if (selectedQuality > 32) {
+                        32
+                    } else {
+                        16
+                    }
+                    playbackError = if (attempt == 0) {
+                        "CDN 返回 HTTP 403，正在刷新同画质播放地址…"
+                    } else {
+                        "CDN 仍返回 HTTP 403，正在尝试兼容画质…"
+                    }
                     playerScope.launch {
-                        runCatching {
-                            val retryQuality = if (selectedQuality > 32) 32 else selectedQuality
-                            BilibiliPlaybackRepository.loadSource(
-                                context, video.aid, video.bvid, video.cid, retryQuality, selectedAudioQuality,
+                        try {
+                            val refreshed = BilibiliPlaybackRepository.loadSource(
+                                context,
+                                video.aid,
+                                video.bvid,
+                                video.cid,
+                                retryQuality,
+                                selectedAudioQuality,
                             )
-                        }.onSuccess { refreshed ->
                             sourceUrl = refreshed.url
-                            backupUrls = refreshed.backupVideoUrls
-                            backupIndex = 0
+                            activeVideoUrl = refreshed.url
+                            backupUrls = (backupUrls + refreshed.backupVideoUrls)
+                                .filter { it.isNotBlank() && it != refreshed.url }
+                                .distinct()
+                            backupAudioUrls = (backupAudioUrls + refreshed.backupAudioUrls)
+                                .filter { it.isNotBlank() && it != refreshed.audioUrl }
+                                .distinct()
                             activeAudioUrl = refreshed.audioUrl
                             exoPlayer.setMediaSource(createMediaSource(refreshed))
                             exoPlayer.prepare()
                             exoPlayer.seekTo(resumePosition)
                             exoPlayer.play()
                             playbackError = null
-                        }.onFailure { refreshFailure ->
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (refreshFailure: Exception) {
                             playbackError = "HTTP 403：刷新播放地址失败（${refreshFailure.message ?: "无可用地址"}）"
                         }
                     }
                     return
                 }
+
                 if (backupIndex < backupUrls.size) {
                     val backup = backupUrls[backupIndex++]
+                    val resumePosition = exoPlayer.currentPosition
+                    activeVideoUrl = backup
+                    sourceUrl = backup
                     val factory = DefaultMediaSourceFactory(httpFactory)
                     val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(backup)))
                     if (!activeAudioUrl.isNullOrBlank()) {
@@ -189,10 +218,28 @@ fun VideoPlayerScreen(
                         exoPlayer.setMediaSource(videoSource)
                     }
                     exoPlayer.prepare()
+                    exoPlayer.seekTo(resumePosition)
                     exoPlayer.play()
-                    playbackError = null
-                } else {
-                    playbackError = buildString {
+                    playbackError = "正在切换备用视频 CDN…"
+                    return
+                }
+
+                if (audioBackupIndex < backupAudioUrls.size && !activeVideoUrl.isNullOrBlank()) {
+                    val backupAudio = backupAudioUrls[audioBackupIndex++]
+                    val resumePosition = exoPlayer.currentPosition
+                    activeAudioUrl = backupAudio
+                    val factory = DefaultMediaSourceFactory(httpFactory)
+                    val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(activeVideoUrl!!)))
+                    val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(backupAudio)))
+                    exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
+                    exoPlayer.prepare()
+                    exoPlayer.seekTo(resumePosition)
+                    exoPlayer.play()
+                    playbackError = "正在切换备用音频 CDN…"
+                    return
+                }
+
+                playbackError = buildString {
                         append("播放失败：").append(error.errorCodeName)
                         if (code != null) append("（HTTP ").append(code).append("）")
                         append("。").append(error.message ?: "媒体流错误")
@@ -210,7 +257,11 @@ fun VideoPlayerScreen(
         playbackError = null
         backupUrls = emptyList()
         backupIndex = 0
+        backupAudioUrls = emptyList()
+        audioBackupIndex = 0
+        activeVideoUrl = null
         activeAudioUrl = null
+        refreshAttempts = 0
         sourceUrl = null
         try {
             val source = BilibiliPlaybackRepository.loadSource(context, video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality)
@@ -219,8 +270,11 @@ fun VideoPlayerScreen(
             selectedQuality = source.quality
             selectedAudioQuality = source.audioQualityId
             sourceUrl = source.url
+            activeVideoUrl = source.url
             backupUrls = source.backupVideoUrls
             backupIndex = 0
+            backupAudioUrls = source.backupAudioUrls
+            audioBackupIndex = 0
             activeAudioUrl = source.audioUrl
             httpFactory.setDefaultRequestProperties(source.requestHeaders + mapOf(
                 "Origin" to "https://www.bilibili.com",
@@ -316,6 +370,9 @@ fun VideoPlayerScreen(
                     qualityOptions.forEach { option ->
                         DropdownMenuItem(text = { Text(option.second) }, onClick = {
                             qualityMenu = false
+                            refreshAttempts = 0
+                            backupIndex = 0
+                            audioBackupIndex = 0
                             selectedQuality = option.first
                         })
                     }
@@ -329,6 +386,9 @@ fun VideoPlayerScreen(
                     audioOptions.forEach { option ->
                         DropdownMenuItem(text = { Text(option.second) }, onClick = {
                             audioMenu = false
+                            refreshAttempts = 0
+                            backupIndex = 0
+                            audioBackupIndex = 0
                             selectedAudioQuality = option.first
                         })
                     }
