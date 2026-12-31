@@ -19,6 +19,8 @@ object BilibiliPlaybackRepository {
     private var cachedMixinKey: String? = null
     @Volatile
     private var cachedMixinKeyAt: Long = 0L
+    @Volatile
+    private var cachedBiliCookie: String = ""
 
     private val mixinTable = intArrayOf(
         46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,
@@ -98,7 +100,10 @@ object BilibiliPlaybackRepository {
                     if (buvid3.isNotBlank()) add("buvid3=$buvid3")
                     if (buvid4.isNotBlank()) add("buvid4=$buvid4")
                 }.joinToString("; ")
-                if (cookie.isNotBlank()) nav = requestJson(navUrl, cookie)
+                if (cookie.isNotBlank()) {
+                    cachedBiliCookie = cookie
+                    nav = requestJson(navUrl, cookie)
+                }
             } catch (retryFailure: Exception) {
                 if (firstFailure == null) firstFailure = retryFailure
             }
@@ -131,7 +136,7 @@ object BilibiliPlaybackRepository {
     private fun fileStem(value: String): String =
         value.substringAfterLast('/').substringBeforeLast('.')
 
-    private fun requestJson(url: String, cookie: String? = null): JSONObject {
+    private fun requestJson(url: String, cookie: String? = cachedBiliCookie): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
