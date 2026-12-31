@@ -63,6 +63,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import dev.sukihoshino.piliplus.miuix.ui.navigation.AppTab
 import dev.sukihoshino.piliplus.miuix.ui.screen.HomeScreen
+import dev.sukihoshino.piliplus.miuix.ui.screen.MineScreen
 import dev.sukihoshino.piliplus.miuix.ui.screen.PlaceholderScreen
 import dev.sukihoshino.piliplus.miuix.ui.screen.SettingsScreen
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
@@ -375,7 +376,7 @@ private fun MiuixPageContent(
             scrollBehavior = scrollBehavior,
             onPlayerVisibilityChanged = onPlayerVisibilityChanged,
         )
-        selectedTab == AppTab.Profile -> MiuixProfileScreen(modifier = modifier, onOpenSettings = onOpenSettings)
+        selectedTab == AppTab.Profile -> MineScreen(modifier = modifier, onOpenSettings = onOpenSettings)
         else -> PlaceholderScreen(
             title = selectedTab.title,
             description = selectedTab.description,
