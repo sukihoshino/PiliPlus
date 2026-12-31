@@ -177,7 +177,14 @@ private fun MiuixPiliPlusShell(
     val backTargetTab = if (showSettings) selectedTab else AppTab.Home
     val dockSelectedTab = if (backGestureActive && backProgress.value > 0.5f) backTargetTab else selectedTab
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    // Paint the complete shell viewport before either page is transformed.
+    // Predictive-back clipping can expose pixels outside both layers; this underlay
+    // prevents Android's default white window background from showing as a top strip.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
+    ) {
         val progress = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
 
