@@ -227,7 +227,9 @@ fun LiquidGlassDock(
                         } else {
                             size.width - position.x
                         }
-                        dragPosition = ((logicalX - horizontalInsetPx) / slotWidthPx)
+                        // The lens translation represents its left edge. Subtract half
+                        // a slot so the center of the glass stays under the fingertip.
+                        dragPosition = ((logicalX - horizontalInsetPx - slotWidthPx * 0.5f) / slotWidthPx)
                             .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onHorizontalDrag = { change, dragAmount ->
@@ -237,10 +239,17 @@ fun LiquidGlassDock(
                         dragDirection = if (logicalDelta >= 0f) 1f else -1f
                         dragVelocity = velocityTracker.calculateVelocity().x * (if (layoutDirection == LayoutDirection.Ltr) 1f else -1f) / slotWidthPx
                         dragTouchX = change.position.x
+                        // Derive the lens coordinate from the current pointer position,
+                        // not accumulated deltas, so dropped/coalesced frames cannot desync it.
+                        val logicalX = if (layoutDirection == LayoutDirection.Ltr) {
+                            change.position.x
+                        } else {
+                            size.width - change.position.x
+                        }
+                        dragPosition = ((logicalX - horizontalInsetPx - slotWidthPx * 0.5f) / slotWidthPx)
+                            .coerceIn(0f, items.lastIndex.toFloat())
                         // Keep slow swipes optically alive while faster movement gains a longer glass wake.
                         dragSpeed = (0.18f + abs(logicalDelta) / slotWidthPx * 7.0f).coerceIn(0.18f, 1f)
-                        dragPosition = (dragPosition + logicalDelta / slotWidthPx)
-                            .coerceIn(0f, items.lastIndex.toFloat())
                     },
                     onDragEnd = {
                         val releasePosition = dragPosition
@@ -421,8 +430,12 @@ fun LiquidGlassDock(
                 // Translate the actual indicator layer before drawBackdrop. The backdrop
                 // therefore receives the lens's new global coordinates on every frame.
                 .graphicsLayer {
+                    // Read snapshot state inside the layer block. This updates only the
+                    // graphics layer each pointer frame instead of recomposing the full
+                    // shader/backdrop subtree, keeping the glass synchronized to touch.
+                    val livePosition = if (isDragging) dragPosition else lensPosition.value
                     translationX = (if (layoutDirection == LayoutDirection.Ltr) 1f else -1f) *
-                        indicatorSlotWidthPx * indicatorPosition
+                        indicatorSlotWidthPx * livePosition
                 }
                 .width(indicatorSlotWidth.coerceAtLeast(0.dp))
                 .height(56.dp)
