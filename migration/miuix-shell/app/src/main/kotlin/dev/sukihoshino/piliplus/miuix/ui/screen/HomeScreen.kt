@@ -60,6 +60,21 @@ fun HomeScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshIndex by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+
+    suspend fun loadFeed(index: Int) {
+        loading = true
+        errorMessage = null
+        try {
+            val result = BilibiliHomeRepository.loadRecommendations(index)
+            videos = if (index == 0) result else videos + result
+            refreshIndex = if (index == 0) result.size else refreshIndex + result.size
+        } catch (error: Exception) {
+            errorMessage = error.message ?: "网络请求失败，请稍后重试"
+        } finally {
+            loading = false
+        }
+    }
+
     val gridState = rememberLazyGridState()
     var pullDistance by remember { mutableStateOf(0f) }
     var refreshTriggered by remember { mutableStateOf(false) }
@@ -85,20 +100,6 @@ fun HomeScreen(
                 refreshTriggered = false
                 return androidx.compose.ui.unit.Velocity.Zero
             }
-        }
-    }
-
-    suspend fun loadFeed(index: Int) {
-        loading = true
-        errorMessage = null
-        try {
-            val result = BilibiliHomeRepository.loadRecommendations(index)
-            videos = if (index == 0) result else videos + result
-            refreshIndex = if (index == 0) result.size else refreshIndex + result.size
-        } catch (error: Exception) {
-            errorMessage = error.message ?: "网络请求失败，请稍后重试"
-        } finally {
-            loading = false
         }
     }
 
