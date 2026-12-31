@@ -10,6 +10,7 @@ import java.net.URL
 data class HomeVideo(
     val aid: Long,
     val bvid: String,
+    val cid: Long,
     val title: String,
     val cover: String,
     val author: String,
@@ -90,6 +91,7 @@ object BilibiliHomeRepository {
                         HomeVideo(
                             aid = aid,
                             bvid = item.optString("bvid"),
+                            cid = player?.optLong("cid") ?: args?.optLong("cid") ?: 0L,
                             title = title,
                             cover = cover.replace("http://", "https://"),
                             author = args?.optString("up_name").orEmpty().ifBlank {
