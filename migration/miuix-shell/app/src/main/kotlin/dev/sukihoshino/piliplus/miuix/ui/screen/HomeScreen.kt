@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.sukihoshino.piliplus.miuix.data.BilibiliHomeRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
+import dev.sukihoshino.piliplus.miuix.ui.screen.VideoPlayerScreen
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -59,6 +60,7 @@ fun HomeScreen(
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshIndex by remember { mutableStateOf(0) }
+    var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun loadFeed(index: Int) {
@@ -107,6 +109,13 @@ fun HomeScreen(
         loadFeed(0)
     }
 
+    if (selectedVideo != null) {
+        VideoPlayerScreen(
+            video = selectedVideo!!,
+            onBack = { selectedVideo = null },
+            modifier = modifier,
+        )
+    } else {
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(2),
@@ -136,7 +145,7 @@ fun HomeScreen(
             }
         } else {
             items(videos, key = { it.aid }) { video ->
-                HomeVideoCard(video)
+                HomeVideoCard(video, onClick = { selectedVideo = video })
             }
             if (errorMessage != null) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -155,6 +164,7 @@ fun HomeScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -182,13 +192,13 @@ private fun HomeHeader() {
 }
 
 @Composable
-private fun HomeVideoCard(video: HomeVideo) {
+private fun HomeVideoCard(video: HomeVideo, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(17.dp))
             .background(MiuixTheme.colorScheme.surfaceContainer)
-            .clickable { /* Video detail route will be migrated next. */ },
+            .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
