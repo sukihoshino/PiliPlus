@@ -1,106 +1,396 @@
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
+package dev.sukihoshino.piliplus.miuix.ui.screen
 
-val releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
-val releaseKeystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
-val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
-val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
-val hasPersistentReleaseSigning = !releaseKeystorePath.isNullOrBlank()
+import android.net.Uri
+import android.content.pm.ActivityInfo
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
+import androidx.media3.ui.AspectRatioFrameLayout
+import dev.sukihoshino.piliplus.miuix.data.BilibiliPlaybackRepository
+import dev.sukihoshino.piliplus.miuix.data.HomeVideo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-if (hasPersistentReleaseSigning) {
-    require(!releaseKeystorePassword.isNullOrBlank()) {
-        "ANDROID_KEYSTORE_PASSWORD is required when ANDROID_KEYSTORE_PATH is set."
-    }
-    require(!releaseKeyAlias.isNullOrBlank()) {
-        "ANDROID_KEY_ALIAS is required when ANDROID_KEYSTORE_PATH is set."
-    }
-    require(!releaseKeyPassword.isNullOrBlank()) {
-        "ANDROID_KEY_PASSWORD is required when ANDROID_KEYSTORE_PATH is set."
-    }
-}
+@Composable
+fun VideoPlayerScreen(
+    video: HomeVideo,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var loading by remember(video.aid, video.bvid) { mutableStateOf(true) }
+    var error by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var sourceUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var playbackError by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var backupUrls by remember(video.aid, video.bvid) { mutableStateOf<List<String>>(emptyList()) }
+    var backupIndex by remember(video.aid, video.bvid) { mutableStateOf(0) }
+    var activeAudioUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var selectedQuality by remember(video.aid, video.bvid) { mutableStateOf(80) }
+    var selectedAudioQuality by remember(video.aid, video.bvid) { mutableStateOf(30232) }
+    var qualityOptions by remember(video.aid, video.bvid) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
+    var audioOptions by remember(video.aid, video.bvid) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
+    var qualityMenu by remember { mutableStateOf(false) }
+    var audioMenu by remember { mutableStateOf(false) }
+    var decoderMenu by remember { mutableStateOf(false) }
+    var decoderMode by remember { mutableStateOf("自动") }
+    var speedMenu by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf(1f) }
+    var aspectMenu by remember { mutableStateOf(false) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var repeatOne by remember { mutableStateOf(false) }
+    var refreshAttempts by remember(video.aid, video.bvid) { mutableIntStateOf(0) }
+    val playerScope = rememberCoroutineScope()
 
-android {
-    namespace = "dev.sukihoshino.piliplus.miuix"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
+    val httpFactory = remember {
+        DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setUserAgent(
+            "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+        ).setDefaultRequestProperties(
+            mapOf(
+                "Referer" to "https://www.bilibili.com/",
+                "Origin" to "https://www.bilibili.com",
+                "Accept" to "*/*",
+                "Accept-Language" to "zh-CN,zh;q=0.9,en;q=0.8",
+            ),
+        )
     }
-    buildToolsVersion = "37.0.0"
-
-    defaultConfig {
-        applicationId = "dev.sukihoshino.piliplus.miuix"
-        // Android 15 (API 35) is the minimum supported OS.
-        minSdk = 35
-        targetSdk = 37
-        versionCode = 56
-        versionName = "0.3.53"
-    }
-
-    signingConfigs {
-        if (hasPersistentReleaseSigning) {
-            create("persistentRelease") {
-                storeFile = file(releaseKeystorePath!!)
-                storePassword = releaseKeystorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
+    val exoPlayer = remember(decoderMode) {
+        val codecSelector = object : MediaCodecSelector {
+            override fun getDecoderInfos(
+                mimeType: String,
+                requiresSecureDecoder: Boolean,
+                requiresTunnelingDecoder: Boolean,
+            ) = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                mimeType, requiresSecureDecoder, requiresTunnelingDecoder,
+            ).let { decoders ->
+                when (decoderMode) {
+                    "优先硬解" -> decoders.sortedBy { it.softwareOnly }
+                    "优先软解" -> decoders.sortedByDescending { it.softwareOnly }
+                    else -> decoders
+                }
             }
         }
+        val renderersFactory = DefaultRenderersFactory(context).setMediaCodecSelector(codecSelector)
+        ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .build()
+            .apply {
+                playWhenReady = true
+                repeatMode = Player.REPEAT_MODE_OFF
+            }
     }
 
-    buildTypes {
-        release {
-            // R8 strips unused Compose, Material Icons and Miuix code.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
+    val createMediaSource: (dev.sukihoshino.piliplus.miuix.data.PlaybackSource) -> androidx.media3.exoplayer.source.MediaSource = { source ->
+        httpFactory.setDefaultRequestProperties(source.requestHeaders + mapOf(
+            "Referer" to "https://www.bilibili.com/video/${video.bvid}",
+            "Origin" to "https://www.bilibili.com",
+            "Accept" to "*/*",
+            "Accept-Language" to "zh-CN,zh;q=0.9,en;q=0.8",
+        ))
+        val factory = DefaultMediaSourceFactory(httpFactory)
+        val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.url)))
+        if (!source.audioUrl.isNullOrBlank()) {
+            val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(source.audioUrl)))
+            MergingMediaSource(videoSource, audioSource)
+        } else videoSource
+    }
+
+    DisposableEffect(exoPlayer, selectedQuality, selectedAudioQuality) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                val httpError = generateSequence(error as Throwable?) { it.cause }
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()
+                val code = httpError?.responseCode
+                if (code == 403 && refreshAttempts < 1) {
+                    refreshAttempts += 1
+                    val resumePosition = exoPlayer.currentPosition
+                    playbackError = "CDN 返回 HTTP 403，正在刷新播放地址并尝试兼容画质…"
+                    playerScope.launch {
+                        runCatching {
+                            val retryQuality = if (selectedQuality > 32) 32 else selectedQuality
+                            BilibiliPlaybackRepository.loadSource(
+                                context, video.aid, video.bvid, video.cid, retryQuality, selectedAudioQuality,
+                            )
+                        }.onSuccess { refreshed ->
+                            sourceUrl = refreshed.url
+                            backupUrls = refreshed.backupVideoUrls
+                            backupIndex = 0
+                            activeAudioUrl = refreshed.audioUrl
+                            exoPlayer.setMediaSource(createMediaSource(refreshed))
+                            exoPlayer.prepare()
+                            exoPlayer.seekTo(resumePosition)
+                            exoPlayer.play()
+                            playbackError = null
+                        }.onFailure { refreshFailure ->
+                            playbackError = "HTTP 403：刷新播放地址失败（${refreshFailure.message ?: "无可用地址"}）"
+                        }
+                    }
+                    return
+                }
+                if (backupIndex < backupUrls.size) {
+                    val backup = backupUrls[backupIndex++]
+                    val factory = DefaultMediaSourceFactory(httpFactory)
+                    val videoSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(backup)))
+                    if (!activeAudioUrl.isNullOrBlank()) {
+                        val audioSource = factory.createMediaSource(MediaItem.fromUri(Uri.parse(activeAudioUrl)))
+                        exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
+                    } else {
+                        exoPlayer.setMediaSource(videoSource)
+                    }
+                    exoPlayer.prepare()
+                    exoPlayer.play()
+                    playbackError = null
+                } else {
+                    playbackError = buildString {
+                        append("播放失败：").append(error.errorCodeName)
+                        if (code != null) append("（HTTP ").append(code).append("）")
+                        append("。").append(error.message ?: "媒体流错误")
+                    }
+                }
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
+    LaunchedEffect(video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality, decoderMode) {
+        loading = true
+        error = null
+        playbackError = null
+        backupUrls = emptyList()
+        backupIndex = 0
+        activeAudioUrl = null
+        sourceUrl = null
+        try {
+            val source = BilibiliPlaybackRepository.loadSource(context, video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality)
+            qualityOptions = source.videoQualities
+            audioOptions = source.audioQualities
+            selectedQuality = source.quality
+            selectedAudioQuality = source.audioQualityId
+            sourceUrl = source.url
+            backupUrls = source.backupVideoUrls
+            backupIndex = 0
+            activeAudioUrl = source.audioUrl
+            httpFactory.setDefaultRequestProperties(source.requestHeaders + mapOf(
+                "Origin" to "https://www.bilibili.com",
+                "Accept" to "*/*",
+            ))
+            exoPlayer.setMediaSource(createMediaSource(source))
+            exoPlayer.prepare()
+            exoPlayer.setPlaybackSpeed(speed)
+            exoPlayer.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            exoPlayer.play()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            error = failure.message ?: "获取播放地址失败"
+        } finally {
+            loading = false
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose { exoPlayer.release() }
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().background(Color.Black),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF151515)).padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+            }
+            Text(
+                text = video.title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
             )
+        }
 
-            // Use the same private keystore on every CI run once repository secrets are set.
-            // This fallback is for local and PR-preview builds only; the CI workflow blocks push/manual builds without private signing secrets.
-            signingConfig = if (hasPersistentReleaseSigning) {
-                signingConfigs.getByName("persistentRelease")
-            } else {
-                signingConfigs.getByName("debug")
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (sourceUrl != null) {
+                AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            useController = true
+                            keepScreenOn = true
+                            this.resizeMode = resizeMode
+                            player = exoPlayer
+                        }
+                    },
+                    update = {
+                        it.player = exoPlayer
+                        it.resizeMode = resizeMode
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (loading) {
+                CircularProgressIndicator(color = Color.White)
+            } else if (error != null) {
+                Text(
+                    text = error ?: "播放失败",
+                    color = Color.White,
+                    modifier = Modifier.padding(20.dp),
+                )
             }
         }
+
+        if (playbackError != null) {
+            Text(
+                text = playbackError ?: "播放失败",
+                color = Color.White.copy(alpha = 0.9f),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                TextButton(onClick = { qualityMenu = true }) {
+                    Text("画质：" + (qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: "${selectedQuality}P"))
+                }
+                DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                    qualityOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.second) }, onClick = {
+                            qualityMenu = false
+                            selectedQuality = option.first
+                        })
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = { audioMenu = true }) {
+                    Text("音质：" + (audioOptions.firstOrNull { it.first == selectedAudioQuality }?.second ?: "自动"))
+                }
+                DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
+                    audioOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.second) }, onClick = {
+                            audioMenu = false
+                            selectedAudioQuality = option.first
+                        })
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = { speedMenu = true }) { Text("倍速：" + speed + "x") }
+                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f).forEach { value ->
+                        DropdownMenuItem(text = { Text(value.toString() + "x") }, onClick = {
+                            speed = value
+                            exoPlayer.setPlaybackSpeed(value)
+                            speedMenu = false
+                        })
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = {
+                    repeatOne = !repeatOne
+                    exoPlayer.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                }) { Text(if (repeatOne) "单集循环" else "循环关闭") }
+            }
+            Box {
+                TextButton(onClick = {
+                    TrackSelectionDialogBuilder(context, "字幕", exoPlayer, C.TRACK_TYPE_TEXT).build().show()
+                }) { Text("字幕") }
+            }
+            Box {
+                TextButton(onClick = { aspectMenu = true }) { Text("画面比例") }
+                DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
+                    listOf(
+                        "适应" to AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                        "裁切填充" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                        "拉伸" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                        "固定宽度" to AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,
+                        "固定高度" to AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT,
+                    ).forEach { (label, value) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            resizeMode = value
+                            aspectMenu = false
+                        })
+                    }
+                }
+            }
+            Box {
+                TextButton(onClick = { decoderMenu = true }) { Text("解码：" + decoderMode) }
+                DropdownMenu(expanded = decoderMenu, onDismissRequest = { decoderMenu = false }) {
+                    listOf("自动", "优先硬解", "优先软解").forEach { mode ->
+                        DropdownMenuItem(text = { Text(mode) }, onClick = {
+                            decoderMode = mode
+                            decoderMenu = false
+                        })
+                    }
+                }
+            }
+        }
+        if (error != null) {
+            Text(
+                text = "播放暂不可用：$error",
+                color = Color.White.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
     }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-
-    buildFeatures {
-        compose = true
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
-    }
-}
-
-dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.media3:media3-exoplayer:1.9.0")
-    implementation("androidx.media3:media3-ui:1.9.0")
-    implementation("com.google.zxing:core:3.5.3")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
-
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc06")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc06")
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc06")
-    implementation("top.yukonga.miuix.kmp:miuix-glass-android:0.9.5-rc06")
 }

@@ -23,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,12 +31,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sukihoshino.piliplus.miuix.ui.components.rememberCombinedDockBackdrop
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -71,7 +70,6 @@ fun LiquidGlassModeTabs(
     val tabsBackdrop = rememberLayerBackdrop()
     val activeBackdrop = rememberCombinedDockBackdrop(backdrop, tabsBackdrop)
     val selected = selectedIndex.coerceIn(0, items.lastIndex)
-    val animationScope = rememberCoroutineScope()
     val lens = remember { Animatable(selected.toFloat()) }
     var pressedIndex by remember { mutableIntStateOf(-1) }
     val pressProgress by animateFloatAsState(
@@ -109,7 +107,7 @@ fun LiquidGlassModeTabs(
         modifier = modifier.height(62.dp),
     ) {
         val slotWidth = maxWidth / items.size
-        val slotWidthPx = slotWidth.value * 4f // only used for layout-relative lens travel
+        val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
         val active = lens.value.coerceIn(0f, items.lastIndex.toFloat())
         Box(
             modifier = Modifier
@@ -171,7 +169,7 @@ fun LiquidGlassModeTabs(
                 .align(Alignment.CenterStart)
                 .padding(horizontal = 4.dp)
                 .graphicsLayer {
-                    translationX = with(this) { maxWidth.toPx() / items.size * active }
+                    translationX = slotWidthPx * active
                 }
                 .width(slotWidth - 8.dp)
                 .height(54.dp)
