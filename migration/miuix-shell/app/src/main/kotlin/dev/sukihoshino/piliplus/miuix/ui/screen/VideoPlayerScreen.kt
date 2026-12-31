@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,12 @@ fun VideoPlayerScreen(
     var backupUrls by remember(video.aid, video.bvid) { mutableStateOf<List<String>>(emptyList()) }
     var backupIndex by remember(video.aid, video.bvid) { mutableStateOf(0) }
     var activeAudioUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var selectedQuality by remember(video.aid, video.bvid) { mutableStateOf(80) }
+    var selectedAudioQuality by remember(video.aid, video.bvid) { mutableStateOf(30232) }
+    var qualityOptions by remember(video.aid, video.bvid) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
+    var audioOptions by remember(video.aid, video.bvid) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
+    var qualityMenu by remember { mutableStateOf(false) }
+    var audioMenu by remember { mutableStateOf(false) }
 
     val httpFactory = remember {
         DefaultHttpDataSource.Factory().setUserAgent(
@@ -116,7 +125,7 @@ fun VideoPlayerScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(video.aid, video.bvid, video.cid) {
+    LaunchedEffect(video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality) {
         loading = true
         error = null
         playbackError = null
@@ -125,7 +134,11 @@ fun VideoPlayerScreen(
         activeAudioUrl = null
         sourceUrl = null
         try {
-            val source = BilibiliPlaybackRepository.loadSource(video.aid, video.bvid, video.cid)
+            val source = BilibiliPlaybackRepository.loadSource(context, video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality)
+            qualityOptions = source.videoQualities
+            audioOptions = source.audioQualities
+            selectedQuality = source.quality
+            selectedAudioQuality = source.audioQualityId
             sourceUrl = source.url
             backupUrls = source.backupVideoUrls
             backupIndex = 0
@@ -214,6 +227,23 @@ fun VideoPlayerScreen(
             )
         }
 
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                TextButton(onClick = { qualityMenu = true }) { Text("画质：${qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: "${selectedQuality}P"}") }
+                DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                    qualityOptions.forEach { option -> DropdownMenuItem(text = { Text(option.second) },
+                        onClick = { qualityMenu = false; selectedQuality = option.first }) }
+                }
+            }
+            Box {
+                TextButton(onClick = { audioMenu = true }) { Text("音质：${audioOptions.firstOrNull { it.first == selectedAudioQuality }?.second ?: "自动"}") }
+                DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
+                    audioOptions.forEach { option -> DropdownMenuItem(text = { Text(option.second) },
+                        onClick = { audioMenu = false; selectedAudioQuality = option.first }) }
+                }
+            }
+        }
         if (error != null) {
             Text(
                 text = "播放暂不可用：$error",

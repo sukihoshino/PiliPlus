@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -43,6 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalContext
+import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
+import dev.sukihoshino.piliplus.miuix.data.BiliUser
 import dev.sukihoshino.piliplus.miuix.data.BilibiliHomeRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import kotlinx.coroutines.launch
@@ -59,6 +63,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     scrollBehavior: ScrollBehavior,
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
+    onOpenMine: () -> Unit = {},
 ) {
     var videos by remember { mutableStateOf(BilibiliHomeRepository.cachedRecommendations()) }
     var selectedFeed by remember { mutableStateOf("推荐") }
@@ -186,7 +191,7 @@ fun HomeScreen(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { HomeHeader() }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { HomeHeader(onOpenMine = onOpenMine) }
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             HomeFeedTabs(
                 selected = selectedFeed,
@@ -268,10 +273,18 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader() {
+private fun HomeHeader(onOpenMine: () -> Unit) {
+    val context = LocalContext.current
+    var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
+    LaunchedEffect(Unit) { loggedUser = BilibiliLoginRepository.currentUser(context) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PiliPlusCard(
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+        PiliPlusCard(
+            modifier = Modifier.weight(1f),
             contentPadding = 14.dp,
             colors = CardDefaults.defaultColors(
                 color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
@@ -285,6 +298,21 @@ private fun HomeHeader() {
                 Icon(imageVector = Icons.Rounded.Search, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                 Text(text = "搜索视频、番剧和 UP 主", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
+        }
+        Box(
+            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(50))
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                .clickable(onClick = onOpenMine),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!loggedUser?.face.isNullOrBlank()) {
+                AsyncImage(model = loggedUser?.face, contentDescription = "我的账号",
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(50)), contentScale = ContentScale.Crop)
+            } else {
+                Icon(imageVector = Icons.Rounded.Person, contentDescription = "我的",
+                    tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            }
+        }
         }
     }
 }

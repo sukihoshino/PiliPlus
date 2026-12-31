@@ -1,5 +1,6 @@
 package dev.sukihoshino.piliplus.miuix.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -15,6 +16,9 @@ data class PlaybackSource(
     val requestHeaders: Map<String, String>,
     val audioUrl: String? = null,
     val backupVideoUrls: List<String> = emptyList(),
+    val audioQualityId: Int = 0,
+    val videoQualities: List<Pair<Int, String>> = emptyList(),
+    val audioQualities: List<Pair<Int, String>> = emptyList(),
 )
 
 object BilibiliPlaybackRepository {
@@ -30,8 +34,12 @@ object BilibiliPlaybackRepository {
         27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13,
     )
 
-    suspend fun loadSource(aid: Long, bvid: String, cid: Long): PlaybackSource =
+    suspend fun loadSource(context: Context, aid: Long, bvid: String, cid: Long,
+        requestedQuality: Int = 80, requestedAudioQuality: Int = 30232): PlaybackSource =
         withContext(Dispatchers.IO) {
+            val loginCookie = context.getSharedPreferences("bilibili_login", Context.MODE_PRIVATE)
+                .getString("cookie", "").orEmpty()
+            if (loginCookie.isNotBlank()) cachedBiliCookie = loginCookie
             require(aid > 0L || bvid.isNotBlank()) { "视频标识无效" }
             // Public playback must work before login. Obtain browser-fingerprint cookies
             // (buvid3/buvid4) and request the progressive stream without user credentials.
@@ -42,7 +50,7 @@ object BilibiliPlaybackRepository {
                 "avid" to aid.toString(),
                 "bvid" to bvid,
                 "cid" to resolvedCid.toString(),
-                "qn" to "32",
+                "qn" to requestedQuality.toString(),
                 // Ask for all formats; prefer progressive durl when Bilibili provides it.
                 "fnval" to "4048",
                 "fnver" to "0",
@@ -66,8 +74,40 @@ object BilibiliPlaybackRepository {
                 firstSegment?.optJSONArray("backup_url")?.optString(0).orEmpty()
             }
             val dash = data.optJSONObject("dash")
-            val dashVideo = dash?.optJSONArray("video")?.optJSONObject(0)
-            val dashAudio = dash?.optJSONArray("audio")?.optJSONObject(0)
+            val dashVideos = dash?.optJSONArray("video")
+            val dashAudios = dash?.optJSONArray("audio")
+            val videoQualities = buildList {
+                val accepted = data.optJSONArray("accept_quality")
+                val descriptions = data.optJSONArray("accept_description")
+                if (accepted != null) for (i in 0 until accepted.length()) {
+                    add(accepted.optInt(i) to descriptions?.optString(i).orEmpty().ifBlank { "${accepted.optInt(i)}P" })
+                }
+                if (isEmpty() && dashVideos != null) for (i in 0 until dashVideos.length()) {
+                    val v = dashVideos.optJSONObject(i) ?: continue
+                    add(v.optInt("id") to "${v.optInt("height")}P")
+                }
+            }.distinctBy { it.first }.sortedByDescending { it.first }
+            val audioQualities = buildList {
+                if (dashAudios != null) for (i in 0 until dashAudios.length()) {
+                    val a = dashAudios.optJSONObject(i) ?: continue
+                    add(a.optInt("id") to when (a.optInt("id")) {
+                        30251 -> "Hi-Res 无损"
+                        30255, 30250 -> "杜比全景声"
+                        30280 -> "192K"
+                        30232 -> "132K"
+                        30216 -> "64K"
+                        else -> "音质 ${a.optInt("id")}"
+                    })
+                }
+            }.distinctBy { it.first }
+            val dashVideo = (0 until (dashVideos?.length() ?: 0))
+                .mapNotNull { dashVideos?.optJSONObject(it) }
+                .filter { it.optInt("id") <= requestedQuality }
+                .maxByOrNull { it.optInt("id") } ?: dashVideos?.optJSONObject(0)
+            val dashAudio = (0 until (dashAudios?.length() ?: 0))
+                .mapNotNull { dashAudios?.optJSONObject(it) }
+                .firstOrNull { it.optInt("id") == requestedAudioQuality }
+                ?: (0 until (dashAudios?.length() ?: 0)).mapNotNull { dashAudios?.optJSONObject(it) }.maxByOrNull { it.optInt("id") }
             val videoUrl = dashVideo?.optString("baseUrl").orEmpty()
                 .ifBlank { dashVideo?.optString("base_url").orEmpty() }
             val audioUrl = dashAudio?.optString("baseUrl").orEmpty()
@@ -95,8 +135,11 @@ object BilibiliPlaybackRepository {
                     put("User-Agent", USER_AGENT)
                     if (cachedBiliCookie.isNotBlank()) put("Cookie", cachedBiliCookie)
                 },
-                audioUrl = audioUrl.takeIf { source.isBlank() && it.isNotBlank() },
+                audioUrl = audioUrl.takeIf { it.isNotBlank() },
                 backupVideoUrls = backupVideoUrls,
+                audioQualityId = dashAudio?.optInt("id") ?: 0,
+                videoQualities = videoQualities,
+                audioQualities = audioQualities,
             )
         }
 
