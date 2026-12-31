@@ -1,8 +1,6 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import android.widget.Toast
-import dev.sukihoshino.piliplus.miuix.data.BiliUser
-import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,188 +17,493 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Message
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.sukihoshino.piliplus.miuix.data.BiliUser
+import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
+import dev.sukihoshino.piliplus.miuix.data.BilibiliMineRepository
+import dev.sukihoshino.piliplus.miuix.data.HomeVideo
+import dev.sukihoshino.piliplus.miuix.data.MineEntry
+import dev.sukihoshino.piliplus.miuix.data.MineSection
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private data class MineShortcut(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-private data class MinePreviewSection(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class MineShortcut(
+    val title: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val section: MineSection,
+)
+
+private data class MinePreviewSection(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val section: MineSection,
+)
 
 @Composable
 fun MineScreen(
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit,
+    onPlayerVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var anonymousMode by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
     var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
-    LaunchedEffect(Unit) { loggedUser = BilibiliLoginRepository.currentUser(context) }
+    var activeSection by remember { mutableStateOf<MineSection?>(null) }
+    var pendingSection by remember { mutableStateOf<MineSection?>(null) }
+    var folderId by remember { mutableStateOf<Long?>(null) }
+    var folderType by remember { mutableStateOf(0) }
+    var folderTitle by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf<List<MineEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var hasMore by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf(1) }
+    var historyMax by remember { mutableStateOf(0L) }
+    var historyViewAt by remember { mutableStateOf(0L) }
+    var reloadKey by remember { mutableStateOf(0) }
+    var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
+
+    LaunchedEffect(Unit) {
+        loggedUser = BilibiliLoginRepository.currentUser(context)
+    }
+
+    LaunchedEffect(selectedVideo != null) {
+        onPlayerVisibilityChanged(selectedVideo != null)
+    }
+
+    LaunchedEffect(activeSection, folderId, page, reloadKey, loggedUser?.mid) {
+        val section = activeSection ?: return@LaunchedEffect
+        if (section != MineSection.Offline && loggedUser == null) {
+            entries = emptyList()
+            errorMessage = "请先登录 Bilibili 账号"
+            return@LaunchedEffect
+        }
+        loading = true
+        errorMessage = null
+        try {
+            val result = BilibiliMineRepository.load(
+                context = context,
+                section = section,
+                mid = loggedUser?.mid?.toLongOrNull() ?: 0L,
+                page = page,
+                max = historyMax,
+                viewAt = historyViewAt,
+                folderId = folderId,
+                folderType = folderType,
+            )
+            entries = if (page == 1) result.items else entries + result.items
+            hasMore = result.hasMore
+            if (section == MineSection.History) {
+                historyMax = result.nextMax
+                historyViewAt = result.nextViewAt
+            }
+        } catch (failure: Exception) {
+            errorMessage = failure.message ?: "加载失败，请稍后重试"
+        } finally {
+            loading = false
+        }
+    }
+
     val shortcuts = remember {
         listOf(
-            MineShortcut("离线缓存", Icons.Rounded.Download),
-            MineShortcut("观看记录", Icons.Rounded.History),
-            MineShortcut("我的订阅", Icons.Rounded.BookmarkBorder),
-            MineShortcut("稍后再看", Icons.Rounded.FavoriteBorder),
+            MineShortcut("离线缓存", Icons.Rounded.Download, MineSection.Offline),
+            MineShortcut("观看记录", Icons.Rounded.History, MineSection.History),
+            MineShortcut("我的订阅", Icons.Rounded.BookmarkBorder, MineSection.Subscriptions),
+            MineShortcut("稍后再看", Icons.Rounded.FavoriteBorder, MineSection.Later),
         )
     }
     val sections = remember {
         listOf(
-            MinePreviewSection("收藏", "收藏夹与收藏的视频", Icons.Rounded.FavoriteBorder),
-            MinePreviewSection("历史记录", "最近观看的视频", Icons.Rounded.History),
-            MinePreviewSection("稍后再看", "保存待观看的内容", Icons.Rounded.BookmarkBorder),
-            MinePreviewSection("订阅", "关注的合集与频道", Icons.Rounded.Person),
+            MinePreviewSection("收藏", "收藏夹与收藏的视频", Icons.Rounded.FavoriteBorder, MineSection.Favorites),
+            MinePreviewSection("历史记录", "最近观看的视频", Icons.Rounded.History, MineSection.History),
+            MinePreviewSection("稍后再看", "保存待观看的内容", Icons.Rounded.BookmarkBorder, MineSection.Later),
+            MinePreviewSection("订阅", "关注的合集与频道", Icons.Rounded.Person, MineSection.Subscriptions),
         )
     }
-    fun notReady(name: String) {
-        Toast.makeText(context, "${name}功能正在迁移中", Toast.LENGTH_SHORT).show()
+
+    fun openSection(section: MineSection) {
+        if (section != MineSection.Offline && loggedUser == null) {
+            pendingSection = section
+            showLogin = true
+            return
+        }
+        activeSection = section
+        folderId = null
+        folderType = 0
+        folderTitle = ""
+        entries = emptyList()
+        page = 1
+        historyMax = 0L
+        historyViewAt = 0L
+        errorMessage = null
+        reloadKey++
     }
 
-    if (showLogin) LoginScreen(onDismiss = { showLogin = false }, onLoggedIn = { loggedUser = it })
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = PiliPlusUiTokens.PageHorizontalPadding,
-            top = 8.dp,
-            end = PiliPlusUiTokens.PageHorizontalPadding,
-            bottom = 116.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MineHeaderAction(Icons.Rounded.Search, "搜索") { notReady("搜索") }
-                MineHeaderAction(Icons.Rounded.Message, "消息") { notReady("消息") }
-                MineHeaderAction(
-                    if (anonymousMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Person,
-                    if (anonymousMode) "退出无痕模式" else "无痕模式",
-                ) { anonymousMode = !anonymousMode }
-                MineHeaderAction(Icons.Rounded.SwapHoriz, "切换账号") { showLogin = true }
-                MineHeaderAction(Icons.Rounded.Settings, "设置", onOpenSettings)
-            }
+    fun openEntry(entry: MineEntry) {
+        if (entry.isFolder && entry.folderId > 0L) {
+            folderId = entry.folderId
+            folderType = entry.folderType
+            folderTitle = entry.title
+            entries = emptyList()
+            page = 1
+            reloadKey++
+        } else if (entry.aid > 0L || entry.bvid.isNotBlank()) {
+            selectedVideo = HomeVideo(
+                aid = entry.aid,
+                bvid = entry.bvid,
+                cid = entry.cid,
+                title = entry.title,
+                cover = entry.cover,
+                author = entry.subtitle.substringBefore(" · "),
+                authorId = 0L,
+                durationSeconds = 0,
+                views = "",
+                danmaku = "",
+            )
+        } else if (entry.localPath.isNotBlank()) {
+            Toast.makeText(context, "本地缓存文件：${entry.localPath}", Toast.LENGTH_SHORT).show()
         }
-        item {
-            PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+    }
+
+    if (showLogin) {
+        LoginScreen(
+            onDismiss = { showLogin = false },
+            onLoggedIn = { user ->
+                loggedUser = user
+                showLogin = false
+                pendingSection?.let { section ->
+                    pendingSection = null
+                    openSection(section)
+                }
+                reloadKey++
+            },
+        )
+    }
+
+    if (selectedVideo != null) {
+        VideoPlayerScreen(
+            video = selectedVideo!!,
+            onBack = { selectedVideo = null },
+            modifier = modifier,
+        )
+    } else if (activeSection != null) {
+        val title = if (folderId != null) folderTitle else activeSection!!.title
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PiliPlusUiTokens.PageHorizontalPadding,
+                top = 8.dp,
+                end = PiliPlusUiTokens.PageHorizontalPadding,
+                bottom = 116.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { showLogin = true },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier.size(58.dp).clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (!loggedUser?.face.isNullOrBlank()) {
+                    MineHeaderAction(Icons.Rounded.ArrowBack, "返回") {
+                        if (folderId != null) {
+                            folderId = null
+                            folderTitle = ""
+                            folderType = 0
+                            entries = emptyList()
+                            page = 1
+                            reloadKey++
+                        } else {
+                            activeSection = null
+                        }
+                    }
+                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    MineHeaderAction(Icons.Rounded.Refresh, "刷新") {
+                        entries = emptyList()
+                        page = 1
+                        historyMax = 0L
+                        historyViewAt = 0L
+                        reloadKey++
+                    }
+                }
+            }
+            if (activeSection == MineSection.Offline) {
+                item {
+                    Text(
+                        "此处读取 PiliPlus MIUIX 原生缓存目录中的视频文件。原版 Flutter 下载队列和下载任务格式尚未接入原生存储。",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            if (errorMessage != null) {
+                item {
+                    PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                        Text(errorMessage ?: "加载失败", color = MiuixTheme.colorScheme.onSurface, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "点击重试",
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { reloadKey++ },
+                        )
+                    }
+                }
+            }
+            if (entries.isEmpty() && loading) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                    }
+                }
+            } else if (entries.isEmpty() && errorMessage == null) {
+                item {
+                    PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 20.dp) {
+                        Text(
+                            when (activeSection) {
+                                MineSection.Offline -> "还没有离线缓存"
+                                MineSection.Favorites -> "这个收藏夹暂时没有内容"
+                                MineSection.History -> "暂无观看记录"
+                                MineSection.Later -> "稍后再看列表为空"
+                                MineSection.Subscriptions -> "暂无订阅"
+                                null -> "暂无内容"
+                            },
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+            items(entries, key = { it.id }) { entry ->
+                PiliPlusCard(
+                    modifier = Modifier.fillMaxWidth().clickable { openEntry(entry) },
+                    contentPadding = 12.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (entry.cover.isNotBlank()) {
                             AsyncImage(
-                                model = loggedUser?.face,
-                                contentDescription = "头像",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                model = entry.cover,
+                                contentDescription = null,
+                                modifier = Modifier.size(width = 112.dp, height = 70.dp).clip(RoundedCornerShape(9.dp)),
+                                contentScale = ContentScale.Crop,
                             )
                         } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.size(34.dp),
+                            Box(
+                                modifier = Modifier.size(width = 112.dp, height = 70.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (entry.localPath.isNotBlank()) Icons.Rounded.Download else Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.size(25.dp),
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                entry.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            if (entry.subtitle.isNotBlank()) {
+                                Text(
+                                    entry.subtitle,
+                                    fontSize = 11.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(loggedUser?.name ?: "点击登录", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-                        Text(loggedUser?.let { "UID：${it.mid}" } ?: "登录后查看个人信息与云端数据", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    MineStat("动态", loggedUser?.dynamicCount?.toString() ?: "--") { notReady("动态") }
-                    MineStat("关注", loggedUser?.following?.toString() ?: "--") { notReady("关注") }
-                    MineStat("粉丝", loggedUser?.follower?.toString() ?: "--") { notReady("粉丝") }
+            }
+            if (hasMore) {
+                item {
+                    PiliPlusCard(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !loading) { page++ },
+                        contentPadding = 13.dp,
+                    ) {
+                        Text(
+                            if (loading) "加载中…" else "加载更多",
+                            color = MiuixTheme.colorScheme.primary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                    }
                 }
             }
         }
-        item {
-            PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 10.dp) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    shortcuts.forEach { shortcut ->
-                        Column(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable { notReady(shortcut.title) }.padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(7.dp),
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PiliPlusUiTokens.PageHorizontalPadding,
+                top = 8.dp,
+                end = PiliPlusUiTokens.PageHorizontalPadding,
+                bottom = 116.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MineHeaderAction(Icons.Rounded.Search, "搜索") {
+                        Toast.makeText(context, "搜索功能正在迁移中", Toast.LENGTH_SHORT).show()
+                    }
+                    MineHeaderAction(Icons.Rounded.Message, "消息") {
+                        Toast.makeText(context, "消息功能正在迁移中", Toast.LENGTH_SHORT).show()
+                    }
+                    MineHeaderAction(
+                        if (anonymousMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Person,
+                        if (anonymousMode) "退出无痕模式" else "无痕模式",
+                    ) { anonymousMode = !anonymousMode }
+                    MineHeaderAction(Icons.Rounded.SwapHoriz, "切换账号") { showLogin = true }
+                    MineHeaderAction(Icons.Rounded.Settings, "设置", onOpenSettings)
+                }
+            }
+            item {
+                PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { showLogin = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(58.dp).clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(shortcut.icon, contentDescription = shortcut.title, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                            Text(shortcut.title, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 1)
+                            if (!loggedUser?.face.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = loggedUser?.face,
+                                    contentDescription = "头像",
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(loggedUser?.name ?: "点击登录", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                            Text(loggedUser?.let { "UID：${it.mid}" } ?: "登录后查看个人信息与云端数据", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        MineStat("动态", loggedUser?.dynamicCount?.toString() ?: "--") { Toast.makeText(context, "动态功能正在迁移中", Toast.LENGTH_SHORT).show() }
+                        MineStat("关注", loggedUser?.following?.toString() ?: "--") { Toast.makeText(context, "关注功能正在迁移中", Toast.LENGTH_SHORT).show() }
+                        MineStat("粉丝", loggedUser?.follower?.toString() ?: "--") { Toast.makeText(context, "粉丝功能正在迁移中", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }
+            item {
+                PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 10.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        shortcuts.forEach { shortcut ->
+                            Column(
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .clickable { openSection(shortcut.section) }.padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Icon(shortcut.icon, contentDescription = shortcut.title, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                                Text(shortcut.title, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 1)
+                            }
                         }
                     }
                 }
             }
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("我的内容", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-                Spacer(Modifier.weight(1f))
-                Text("全部", fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(17.dp))
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("我的内容", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "全部",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { openSection(MineSection.Favorites) },
+                    )
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(17.dp))
+                }
             }
-        }
-        items(sections) { section ->
-            PiliPlusCard(
-                modifier = Modifier.fillMaxWidth().clickable { notReady(section.title) },
-                contentPadding = 14.dp,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(section.icon, contentDescription = null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(section.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                        Text(section.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            items(sections) { section ->
+                PiliPlusCard(
+                    modifier = Modifier.fillMaxWidth().clickable { openSection(section.section) },
+                    contentPadding = 14.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(section.icon, contentDescription = null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(section.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                            Text(section.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                        Text(
+                            if (loggedUser == null) "登录后查看" else "查看",
+                            fontSize = 11.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                     }
-                    Text("登录后查看", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                 }
             }
         }
