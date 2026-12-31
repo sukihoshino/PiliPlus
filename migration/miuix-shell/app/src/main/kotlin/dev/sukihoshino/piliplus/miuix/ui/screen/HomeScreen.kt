@@ -135,7 +135,7 @@ fun HomeScreen(
                 refreshIndex > 0 && lastAutoLoadIndex != refreshIndex && !loading
             ) {
                 lastAutoLoadIndex = refreshIndex
-                loadFeed(refreshIndex)
+                scope.launch { loadFeed(refreshIndex) }
             }
         }
     }
