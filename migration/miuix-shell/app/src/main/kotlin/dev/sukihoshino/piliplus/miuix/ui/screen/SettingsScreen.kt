@@ -33,6 +33,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +57,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -96,6 +99,14 @@ private sealed interface SettingEntry {
         val defaultValue: String,
     ) : SettingEntry
 
+    data class Decimal(
+        val key: String,
+        override val title: String,
+        override val description: String? = null,
+        val defaultValue: Float,
+        val minimum: Float = 1f,
+    ) : SettingEntry
+
     data class Action(
         override val title: String,
         override val description: String? = null,
@@ -116,6 +127,14 @@ private fun choice(
     defaultValue: String = options.first(),
     description: String? = null,
 ) = SettingEntry.Choice(key, title, description, options, defaultValue)
+
+private fun decimal(
+    key: String,
+    title: String,
+    defaultValue: Float,
+    description: String? = null,
+    minimum: Float = 1f,
+) = SettingEntry.Decimal(key, title, description, defaultValue, minimum)
 
 private fun action(title: String, description: String? = null) =
     SettingEntry.Action(title, description)
@@ -222,11 +241,12 @@ private enum class SettingCategory(
         "弹幕设置",
         "弹幕显示、交互与合并",
         listOf(
-            toggle("danmaku_enabled", "弹幕开关", "是否展示弹幕。", true),
-            toggle("danmaku_tap", "启用点击弹幕", "悬停后可点赞、复制、举报。", true),
-            choice("danmaku_line_height", "弹幕行高", listOf("1.2", "1.4", "1.6", "1.8", "2.0"), "1.6"),
-            toggle("danmaku_vip_color", "显示会员彩色弹幕", defaultValue = true),
-            toggle("danmaku_merge", "合并弹幕", "合并一段时间内获取到的相同弹幕。"),
+            // These keys and defaults mirror the original Flutter SettingBoxKey values.
+            toggle("enableShowDanmaku", "弹幕开关", "是否展示弹幕。", true),
+            toggle("enableTapDm", "启用点击弹幕", "点击弹幕后可悬停并执行点赞、复制、举报操作。", true),
+            decimal("danmakuLineHeight", "弹幕行高", 1.6f, "默认 1.6，最小值 1.0。"),
+            toggle("showVipDanmaku", "显示会员彩色弹幕", defaultValue = true),
+            toggle("mergeDanmaku", "合并弹幕", "合并一段时间内获取到的相同弹幕。"),
         ),
     ),
     COMMENTS(
@@ -369,6 +389,20 @@ private object NativeSettingsStore {
 
     fun putBoolean(context: Context, key: String, value: Boolean) {
         preferences(context).edit().putBoolean(key, value).apply()
+    }
+
+    fun getFloat(context: Context, key: String, defaultValue: Float) =
+        preferences(context).getFloat(key, defaultValue)
+
+    fun putFloat(context: Context, key: String, value: Float) {
+        preferences(context).edit().putFloat(key, value).apply()
+    }
+
+    fun getInt(context: Context, key: String, defaultValue: Int) =
+        preferences(context).getInt(key, defaultValue)
+
+    fun putInt(context: Context, key: String, value: Int) {
+        preferences(context).edit().putInt(key, value).apply()
     }
 
     fun getString(context: Context, key: String, defaultValue: String) =
@@ -768,6 +802,7 @@ private fun SettingEntryRow(
     when (entry) {
         is SettingEntry.Toggle -> ToggleSettingRow(entry, uiMode)
         is SettingEntry.Choice -> ChoiceSettingRow(entry, uiMode, onOverlayVisibilityChanged)
+        is SettingEntry.Decimal -> DecimalSettingRow(entry, uiMode, onOverlayVisibilityChanged)
         is SettingEntry.Action -> ActionSettingRow(entry, uiMode, onOverlayVisibilityChanged)
     }
 }
@@ -890,6 +925,87 @@ private fun ChoiceSettingRow(
     }
 }
 
+@Composable
+private fun DecimalSettingRow(
+    entry: SettingEntry.Decimal,
+    uiMode: AppUiMode,
+    onOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    var value by remember(entry.key) {
+        mutableFloatStateOf(NativeSettingsStore.getFloat(context, entry.key, entry.defaultValue))
+    }
+    var editText by remember(entry.key) { mutableStateOf(value.toString()) }
+    var showDialog by rememberSaveable(entry.key) { mutableStateOf(false) }
+
+    val openDialog = {
+        editText = value.toString()
+        showDialog = true
+        onOverlayVisibilityChanged(true)
+    }
+    val closeDialog = {
+        showDialog = false
+        onOverlayVisibilityChanged(false)
+    }
+
+    if (uiMode == AppUiMode.Miuix) {
+        ArrowPreference(
+            title = entry.title,
+            summary = entry.description ?: "当前：${"%.1f".format(value)}",
+            onClick = { openDialog() },
+            holdDownState = showDialog,
+        )
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { openDialog() }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    entry.description ?: "当前：${"%.1f".format(value)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { openDialog() }) {
+                Text("%.1f".format(value), color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { closeDialog() },
+            title = { Text(entry.title) },
+            text = {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { editText = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = { Text("数值（最小 ${entry.minimum}）") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = editText.toFloatOrNull()
+                        if (parsed != null && parsed.isFinite()) {
+                            value = maxOf(entry.minimum, parsed).let { (it * 10f).toInt() / 10f }
+                            NativeSettingsStore.putFloat(context, entry.key, value)
+                            closeDialog()
+                        }
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { closeDialog() }) { Text("取消") }
+            },
+        )
+    }
+}
 @Composable
 private fun ActionSettingRow(
     entry: SettingEntry.Action,
