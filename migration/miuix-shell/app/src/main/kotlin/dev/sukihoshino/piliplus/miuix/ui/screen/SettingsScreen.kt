@@ -436,23 +436,36 @@ fun SettingsScreen(
             }
         }
 
-        // Keep one stable root-page composition underneath the detail page.
-        // Recreating a second LazyColumn only after the back gesture starts can
-        // produce duplicate rows and backdrop sampling artifacts during the swipe.
+        // Keep the previous settings screen fixed and fully rendered underneath
+        // the detail page. Moving this layer in the opposite direction created an
+        // uncovered black strip on some predictive-back frames, especially when the
+        // gesture was cancelled. Only the foreground detail page should travel.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(rootInputBlocker)
+                .background(
+                    if (uiMode == AppUiMode.Miuix) {
+                        MiuixTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.background
+                    },
+                )
                 .graphicsLayer {
                     val rootProgress = if (activeCategory != null && backGestureActive) p else 0f
-                    scaleX = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * rootProgress else 0.96f + 0.04f * rootProgress
-                    scaleY = if (uiMode == AppUiMode.Miuix) 0.985f + 0.015f * rootProgress else 0.96f + 0.04f * rootProgress
+                    val rootScale = if (uiMode == AppUiMode.Miuix) {
+                        0.985f + 0.015f * rootProgress
+                    } else {
+                        0.96f + 0.04f * rootProgress
+                    }
+                    scaleX = rootScale
+                    scaleY = rootScale
                     shape = RoundedCornerShape((if (uiMode == AppUiMode.Miuix) 24.dp else 30.dp) * (1f - rootProgress))
                     clip = rootProgress < 1f && activeCategory != null && backGestureActive
-                    alpha = if (activeCategory != null && backGestureActive) 0.94f + 0.06f * rootProgress else 1f
-                    translationX = if (activeCategory != null && backGestureActive) {
-                        -backSwipeDirection * widthPx * 0.25f * (1f - rootProgress)
-                    } else 0f
+                    alpha = 1f
+                    // Intentionally no horizontal translation: the destination page
+                    // stays under the outgoing detail throughout the whole gesture.
+                    translationX = 0f
                 },
         ) {
             SettingsRootContent(
