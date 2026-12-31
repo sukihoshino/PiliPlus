@@ -21,6 +21,11 @@ data class HomeVideo(
 )
 
 object BilibiliHomeRepository {
+    @Volatile
+    private var recommendationCache: List<HomeVideo> = emptyList()
+
+    fun cachedRecommendations(): List<HomeVideo> = recommendationCache
+
     private const val FEED_URL = "https://app.bilibili.com/x/v2/feed/index"
 
     suspend fun loadRecommendations(index: Int = 0): List<HomeVideo> = withContext(Dispatchers.IO) {
@@ -76,7 +81,7 @@ object BilibiliHomeRepository {
             }
             val items = root.optJSONObject("data")?.optJSONArray("items")
                 ?: error("推荐接口未返回视频列表")
-            buildList {
+            val result = buildList {
                 for (i in 0 until items.length()) {
                     val item = items.optJSONObject(i) ?: continue
                     if (item.optString("card_goto") != "av" || item.has("ad_info")) continue
@@ -105,6 +110,8 @@ object BilibiliHomeRepository {
                     )
                 }
             }
+            recommendationCache = if (index == 0) result else recommendationCache + result
+            result
         } finally {
             connection.disconnect()
         }

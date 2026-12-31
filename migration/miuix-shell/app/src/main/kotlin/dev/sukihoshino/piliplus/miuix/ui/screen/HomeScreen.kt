@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.sukihoshino.piliplus.miuix.data.BilibiliHomeRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
-import dev.sukihoshino.piliplus.miuix.ui.screen.VideoPlayerScreen
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -56,24 +58,37 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     scrollBehavior: ScrollBehavior,
 ) {
-    var videos by remember { mutableStateOf<List<HomeVideo>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    var videos by remember { mutableStateOf(BilibiliHomeRepository.cachedRecommendations()) }
+    var loading by remember { mutableStateOf(videos.isEmpty()) }
+    var refreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var refreshIndex by remember { mutableStateOf(0) }
+    var refreshIndex by remember { mutableStateOf(videos.size) }
+    var lastAutoLoadIndex by remember { mutableStateOf(-1) }
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun loadFeed(index: Int) {
+        if (loading) return
         loading = true
+        if (index == 0) refreshing = true
         errorMessage = null
         try {
             val result = BilibiliHomeRepository.loadRecommendations(index)
-            videos = if (index == 0) result else videos + result
-            refreshIndex = if (index == 0) result.size else refreshIndex + result.size
+            if (index == 0) {
+                videos = result
+                refreshIndex = result.size
+                lastAutoLoadIndex = -1
+            } else {
+                videos = BilibiliHomeRepository.cachedRecommendations()
+                refreshIndex = videos.size
+            }
         } catch (error: Exception) {
             errorMessage = error.message ?: "网络请求失败，请稍后重试"
         } finally {
             loading = false
+            refreshing = false
+            pullDistance = 0f
+            refreshTriggered = false
         }
     }
 
@@ -106,7 +121,23 @@ fun HomeScreen(
     }
 
     LaunchedEffect(Unit) {
-        loadFeed(0)
+        if (videos.isEmpty()) loadFeed(0)
+    }
+
+    LaunchedEffect(gridState, loading, refreshIndex, videos.size, selectedVideo) {
+        if (selectedVideo != null || loading || videos.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
+            val layout = gridState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible to layout.totalItemsCount
+        }.collect { (lastVisible, totalItems) ->
+            if (totalItems > 0 && lastVisible >= totalItems - 5 &&
+                refreshIndex > 0 && lastAutoLoadIndex != refreshIndex && !loading
+            ) {
+                lastAutoLoadIndex = refreshIndex
+                loadFeed(refreshIndex)
+            }
+        }
     }
 
     if (selectedVideo != null) {
@@ -116,10 +147,11 @@ fun HomeScreen(
             modifier = modifier,
         )
     } else {
+    Box(modifier = modifier.fillMaxSize()) {
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(2),
-        modifier = modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .nestedScroll(pullRefreshConnection),
         contentPadding = PaddingValues(
@@ -166,6 +198,32 @@ fun HomeScreen(
                 )
             }
         }
+    }
+    if (pullDistance > 0f || refreshing) {
+        Box(
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+                .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(50))
+                .padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (refreshing) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.height(22.dp),
+                    strokeWidth = 2.dp,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "下拉刷新",
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = (pullDistance / 96f * 360f).coerceIn(0f, 360f)
+                    },
+                )
+            }
+        }
+    }
     }
     }
 }
