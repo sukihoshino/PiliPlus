@@ -59,7 +59,7 @@ fun HomeScreen(
     scrollBehavior: ScrollBehavior,
 ) {
     var videos by remember { mutableStateOf(BilibiliHomeRepository.cachedRecommendations()) }
-    var loading by remember { mutableStateOf(videos.isEmpty()) }
+    var loading by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var refreshIndex by remember { mutableStateOf(videos.size) }
@@ -67,16 +67,20 @@ fun HomeScreen(
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
     val scope = rememberCoroutineScope()
 
+    val gridState = rememberLazyGridState()
+    var pullDistance by remember { mutableStateOf(0f) }
+    var refreshTriggered by remember { mutableStateOf(false) }
+
     suspend fun loadFeed(index: Int) {
         if (loading) return
         loading = true
         if (index == 0) refreshing = true
         errorMessage = null
         try {
-            val result = BilibiliHomeRepository.loadRecommendations(index)
+            BilibiliHomeRepository.loadRecommendations(index)
             if (index == 0) {
-                videos = result
-                refreshIndex = result.size
+                videos = BilibiliHomeRepository.cachedRecommendations()
+                refreshIndex = videos.size
                 lastAutoLoadIndex = -1
             } else {
                 videos = BilibiliHomeRepository.cachedRecommendations()
@@ -91,10 +95,6 @@ fun HomeScreen(
             refreshTriggered = false
         }
     }
-
-    val gridState = rememberLazyGridState()
-    var pullDistance by remember { mutableStateOf(0f) }
-    var refreshTriggered by remember { mutableStateOf(false) }
     val pullRefreshConnection = remember(loading, videos.isEmpty()) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
