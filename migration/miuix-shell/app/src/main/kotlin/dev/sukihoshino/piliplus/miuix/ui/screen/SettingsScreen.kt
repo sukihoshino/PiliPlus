@@ -456,56 +456,6 @@ fun SettingsScreen(
             )
         }
 
-        if (activeCategory != null) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                }
-            }
-        }
-
-        // Keep the previous settings screen fixed and fully rendered underneath
-        // the detail page. Moving this layer in the opposite direction created an
-        // uncovered black strip on some predictive-back frames, especially when the
-        // gesture was cancelled. Only the foreground detail page should travel.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(rootInputBlocker)
-                .background(
-                    if (uiMode == AppUiMode.Miuix) {
-                        MiuixTheme.colorScheme.surface
-                    } else {
-                        MaterialTheme.colorScheme.background
-                    },
-                )
-                .graphicsLayer {
-                    val rootProgress = if (activeCategory != null && backGestureActive) p else 0f
-                    val rootScale = if (uiMode == AppUiMode.Miuix) {
-                        0.985f + 0.015f * rootProgress
-                    } else {
-                        0.96f + 0.04f * rootProgress
-                    }
-                    scaleX = rootScale
-                    scaleY = rootScale
-                    shape = RoundedCornerShape((if (uiMode == AppUiMode.Miuix) 24.dp else 30.dp) * (1f - rootProgress))
-                    clip = rootProgress < 1f && activeCategory != null && backGestureActive
-                    alpha = 1f
-                    // Intentionally no horizontal translation: the destination page
-                    // stays under the outgoing detail throughout the whole gesture.
-                    translationX = 0f
-                },
-        ) {
-            SettingsRootContent(
-                uiMode = uiMode,
-                onCategorySelected = {
-                    selectedCategory = it.name
-                    onCategoryDetailChanged(true)
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
 
         if (activeCategory != null) {
             Box(
