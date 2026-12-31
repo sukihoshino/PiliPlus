@@ -286,7 +286,6 @@ private fun HomeHeader() {
                 Text(text = "搜索视频、番剧和 UP 主", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
-        Text(text = "推荐视频", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 

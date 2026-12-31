@@ -37,6 +37,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
 import dev.sukihoshino.piliplus.miuix.data.BilibiliPlaybackRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
@@ -93,7 +94,17 @@ fun VideoPlayerScreen(
             val source = BilibiliPlaybackRepository.loadSource(video.aid, video.bvid, video.cid)
             sourceUrl = source.url
             httpFactory.setDefaultRequestProperties(source.requestHeaders)
-            exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(source.url)))
+            val mediaItem = MediaItem.fromUri(Uri.parse(source.url))
+            if (!source.audioUrl.isNullOrBlank()) {
+                val mediaSourceFactory = DefaultMediaSourceFactory(httpFactory)
+                val videoSource = mediaSourceFactory.createMediaSource(mediaItem)
+                val audioSource = mediaSourceFactory.createMediaSource(
+                    MediaItem.fromUri(Uri.parse(source.audioUrl)),
+                )
+                exoPlayer.setMediaSource(MergingMediaSource(videoSource, audioSource))
+            } else {
+                exoPlayer.setMediaItem(mediaItem)
+            }
             exoPlayer.prepare()
             exoPlayer.play()
         } catch (cancelled: CancellationException) {

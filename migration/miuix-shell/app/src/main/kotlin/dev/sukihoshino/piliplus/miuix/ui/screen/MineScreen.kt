@@ -3,6 +3,7 @@ package dev.sukihoshino.piliplus.miuix.ui.screen
 import android.widget.Toast
 import dev.sukihoshino.piliplus.miuix.data.BiliUser
 import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,12 +130,20 @@ fun MineScreen(
                             .background(MiuixTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(34.dp),
-                        )
+                        if (!loggedUser?.face.isNullOrBlank()) {
+                            AsyncImage(
+                                model = loggedUser?.face,
+                                contentDescription = "头像",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -145,9 +154,9 @@ fun MineScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    MineStat("动态", "--") { notReady("动态") }
-                    MineStat("关注", "--") { notReady("关注") }
-                    MineStat("粉丝", "--") { notReady("粉丝") }
+                    MineStat("动态", loggedUser?.dynamicCount?.toString() ?: "--") { notReady("动态") }
+                    MineStat("关注", loggedUser?.following?.toString() ?: "--") { notReady("关注") }
+                    MineStat("粉丝", loggedUser?.follower?.toString() ?: "--") { notReady("粉丝") }
                 }
             }
         }

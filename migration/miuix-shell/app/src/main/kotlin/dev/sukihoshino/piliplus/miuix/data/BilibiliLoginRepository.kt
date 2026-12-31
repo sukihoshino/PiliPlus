@@ -14,7 +14,14 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 data class LoginQr(val authCode: String, val url: String)
-data class BiliUser(val mid: String, val name: String, val face: String)
+data class BiliUser(
+    val mid: String,
+    val name: String,
+    val face: String,
+    val dynamicCount: Long? = null,
+    val following: Long? = null,
+    val follower: Long? = null,
+)
 
 object BilibiliLoginRepository {
     private const val APP_KEY = "dfca71928277209b"
@@ -92,7 +99,18 @@ object BilibiliLoginRepository {
         val root = request("https://api.bilibili.com/x/web-interface/nav", cookie = normalized)
         val data = root.optJSONObject("data")
         check(root.optInt("code") == 0 && data?.optBoolean("isLogin") == true) { "Cookie 无效或已过期" }
-        BiliUser(data!!.optString("mid"), data.optString("uname"), data.optString("face"))
+        val stat = runCatching {
+            request("https://api.bilibili.com/x/web-interface/nav/stat", cookie = normalized)
+                .optJSONObject("data")
+        }.getOrNull()
+        BiliUser(
+            mid = data!!.optString("mid"),
+            name = data.optString("uname"),
+            face = data.optString("face"),
+            dynamicCount = stat?.optLong("dynamic_count")?.takeIf { it >= 0L },
+            following = stat?.optLong("following")?.takeIf { it >= 0L },
+            follower = stat?.optLong("follower")?.takeIf { it >= 0L },
+        )
     }
 
     suspend fun saveCookie(context: Context, cookie: String): BiliUser {

@@ -13,6 +13,7 @@ data class PlaybackSource(
     val durationMs: Long,
     val quality: Int,
     val requestHeaders: Map<String, String>,
+    val audioUrl: String? = null,
 )
 
 object BilibiliPlaybackRepository {
@@ -63,25 +64,26 @@ object BilibiliPlaybackRepository {
             val source = firstSegment?.optString("url").orEmpty().ifBlank {
                 firstSegment?.optJSONArray("backup_url")?.optString(0).orEmpty()
             }
-            if (source.isBlank()) {
-                val dash = data.optJSONObject("dash")
-                val video = dash?.optJSONArray("video")?.optJSONObject(0)
-                val videoUrl = video?.optString("baseUrl").orEmpty()
-                    .ifBlank { video?.optString("base_url").orEmpty() }
-                if (videoUrl.isNotBlank()) {
-                    error("该视频仅返回 DASH 分离音视频流，当前播放器尚未完成 DASH 合流；已成功取得视频流地址")
-                }
+            val dash = data.optJSONObject("dash")
+            val dashVideo = dash?.optJSONArray("video")?.optJSONObject(0)
+            val dashAudio = dash?.optJSONArray("audio")?.optJSONObject(0)
+            val videoUrl = dashVideo?.optString("baseUrl").orEmpty()
+                .ifBlank { dashVideo?.optString("base_url").orEmpty() }
+            val audioUrl = dashAudio?.optString("baseUrl").orEmpty()
+                .ifBlank { dashAudio?.optString("base_url").orEmpty() }
+            if (source.isBlank() && videoUrl.isBlank()) {
                 error("Bilibili 未返回可播放地址（游客模式可能受清晰度或版权限制）")
             }
             PlaybackSource(
-                url = source,
+                url = source.ifBlank { videoUrl },
                 durationMs = data.optLong("timelength"),
-                quality = data.optInt("quality", 32),
+                quality = data.optInt("quality", dashVideo?.optInt("id") ?: 32),
                 requestHeaders = buildMap {
                     put("Referer", "https://www.bilibili.com/video/$bvid")
                     put("User-Agent", USER_AGENT)
                     if (cachedBiliCookie.isNotBlank()) put("Cookie", cachedBiliCookie)
                 },
+                audioUrl = audioUrl.takeIf { source.isBlank() && it.isNotBlank() },
             )
         }
 
