@@ -379,7 +379,11 @@ private fun MiuixPageContent(
             onPlayerVisibilityChanged = onPlayerVisibilityChanged,
             onOpenMine = { onSelectTab(AppTab.Profile) },
         )
-        selectedTab == AppTab.Profile -> MineScreen(modifier = modifier, onOpenSettings = onOpenSettings)
+        selectedTab == AppTab.Profile -> MineScreen(
+            modifier = modifier,
+            onOpenSettings = onOpenSettings,
+            onPlayerVisibilityChanged = onPlayerVisibilityChanged,
+        )
         else -> PlaceholderScreen(
             title = selectedTab.title,
             description = selectedTab.description,
