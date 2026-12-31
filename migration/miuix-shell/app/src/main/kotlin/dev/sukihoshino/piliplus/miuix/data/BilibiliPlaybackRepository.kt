@@ -15,6 +15,11 @@ data class PlaybackSource(
 )
 
 object BilibiliPlaybackRepository {
+    @Volatile
+    private var cachedMixinKey: String? = null
+    @Volatile
+    private var cachedMixinKeyAt: Long = 0L
+
     private val mixinTable = intArrayOf(
         46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,
         27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13,
@@ -69,21 +74,64 @@ object BilibiliPlaybackRepository {
     }
 
     private fun loadMixinKey(): String {
-        val nav = requestJson("https://api.bilibili.com/x/web-interface/nav")
-        if (nav.optInt("code", -1) != 0) error("获取 Bilibili WBI 密钥失败")
-        val wbi = nav.optJSONObject("data")?.optJSONObject("wbi_img")
-            ?: error("Bilibili 未返回 WBI 密钥")
+        val now = System.currentTimeMillis()
+        cachedMixinKey?.takeIf { now - cachedMixinKeyAt < WBI_CACHE_TTL_MS }?.let { return it }
+
+        val navUrl = "https://api.bilibili.com/x/web-interface/nav"
+        var cookie = ""
+        var nav: JSONObject? = null
+        var firstFailure: Exception? = null
+        try {
+            nav = requestJson(navUrl)
+        } catch (failure: Exception) {
+            firstFailure = failure
+        }
+
+        if (nav == null || nav.optInt("code", -1) != 0) {
+            // Retry once with Bilibili's public browser fingerprint cookies.
+            try {
+                val fingerprint = requestJson("https://api.bilibili.com/x/frontend/finger/spi")
+                val data = fingerprint.optJSONObject("data")
+                val buvid3 = data?.optString("b_3").orEmpty()
+                val buvid4 = data?.optString("b_4").orEmpty()
+                cookie = buildList {
+                    if (buvid3.isNotBlank()) add("buvid3=$buvid3")
+                    if (buvid4.isNotBlank()) add("buvid4=$buvid4")
+                }.joinToString("; ")
+                if (cookie.isNotBlank()) nav = requestJson(navUrl, cookie)
+            } catch (retryFailure: Exception) {
+                if (firstFailure == null) firstFailure = retryFailure
+            }
+        }
+
+        val response = nav ?: throw IllegalStateException(
+            "获取 Bilibili WBI 密钥失败：" + (firstFailure?.message ?: "导航接口无响应"),
+            firstFailure,
+        )
+        if (response.optInt("code", -1) != 0) {
+            error(
+                "获取 Bilibili WBI 密钥失败（" + response.optInt("code") + "）：" +
+                    response.optString("message").ifBlank { "接口拒绝请求" },
+            )
+        }
+        val wbi = response.optJSONObject("data")?.optJSONObject("wbi_img")
+            ?: error("Bilibili 未返回 WBI 密钥字段")
         val img = fileStem(wbi.optString("img_url"))
         val sub = fileStem(wbi.optString("sub_url"))
         val original = img + sub
-        if (original.length < 64) error("Bilibili WBI 密钥格式无效")
-        return buildString(32) { mixinTable.forEach { append(original[it]) } }
+        if (img.length < 32 || sub.length < 32 || original.length < 64) {
+            error("Bilibili WBI 密钥格式无效（img=" + img.length + ", sub=" + sub.length + "）")
+        }
+        return buildString(32) { mixinTable.forEach { append(original[it]) } }.also {
+            cachedMixinKey = it
+            cachedMixinKeyAt = now
+        }
     }
 
     private fun fileStem(value: String): String =
         value.substringAfterLast('/').substringBeforeLast('.')
 
-    private fun requestJson(url: String): JSONObject {
+    private fun requestJson(url: String, cookie: String? = null): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -91,12 +139,18 @@ object BilibiliPlaybackRepository {
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Referer", "https://www.bilibili.com/")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+            setRequestProperty("Origin", "https://www.bilibili.com")
+            if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
         }
         try {
             val status = connection.responseCode
             val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) error("Bilibili HTTP $status")
+            if (status !in 200..299) {
+                val detail = body.take(240).ifBlank { connection.responseMessage.orEmpty() }
+                error("Bilibili HTTP " + status + "：" + detail)
+            }
             return JSONObject(body)
         } finally {
             connection.disconnect()
@@ -110,6 +164,7 @@ object BilibiliPlaybackRepository {
         .digest(value.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
+    private const val WBI_CACHE_TTL_MS = 6 * 60 * 60 * 1000L
     private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 }

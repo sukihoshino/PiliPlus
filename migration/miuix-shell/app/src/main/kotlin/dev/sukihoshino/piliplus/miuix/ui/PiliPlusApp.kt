@@ -256,6 +256,7 @@ private fun MiuixShellLayer(
     var settingsBackProgress by remember { mutableFloatStateOf(0f) }
     var settingsBackDirection by remember { mutableFloatStateOf(1f) }
     val pageTitle = if (showSettings) "设置" else selectedTab.title
+    var playerVisible by remember { mutableStateOf(false) }
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val items = remember {
         listOf(
@@ -286,13 +287,15 @@ private fun MiuixShellLayer(
         MiuixScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                GlassTopAppBar(
-                    title = pageTitle,
-                    largeTitle = pageTitle,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = true,
-                    backdrop = backdrop,
-                )
+                if (!playerVisible) {
+                    GlassTopAppBar(
+                        title = pageTitle,
+                        largeTitle = pageTitle,
+                        scrollBehavior = scrollBehavior,
+                        progressiveBlur = true,
+                        backdrop = backdrop,
+                    )
+                }
             },
         ) { innerPadding ->
             Box(
@@ -314,6 +317,7 @@ private fun MiuixShellLayer(
                     },
                     onOverlayVisibilityChanged = onSettingsOverlayVisibilityChange,
                     onUiModeChange = onUiModeChange,
+                    onPlayerVisibilityChanged = { playerVisible = it },
                 )
             }
         }
@@ -355,6 +359,7 @@ private fun MiuixPageContent(
     onBackGestureProgress: (Float, Float) -> Unit,
     onOverlayVisibilityChanged: (Boolean) -> Unit,
     onUiModeChange: (AppUiMode) -> Unit,
+    onPlayerVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     when {
         showSettings -> SettingsScreen(
@@ -365,7 +370,11 @@ private fun MiuixPageContent(
             onOverlayVisibilityChanged = onOverlayVisibilityChanged,
             modifier = modifier,
         )
-        selectedTab == AppTab.Home -> HomeScreen(modifier = modifier, scrollBehavior = scrollBehavior)
+        selectedTab == AppTab.Home -> HomeScreen(
+            modifier = modifier,
+            scrollBehavior = scrollBehavior,
+            onPlayerVisibilityChanged = onPlayerVisibilityChanged,
+        )
         selectedTab == AppTab.Profile -> MiuixProfileScreen(modifier = modifier, onOpenSettings = onOpenSettings)
         else -> PlaceholderScreen(
             title = selectedTab.title,

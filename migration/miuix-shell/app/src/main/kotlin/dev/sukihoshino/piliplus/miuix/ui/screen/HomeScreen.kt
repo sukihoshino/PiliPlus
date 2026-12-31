@@ -57,6 +57,7 @@ import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 fun HomeScreen(
     modifier: Modifier = Modifier,
     scrollBehavior: ScrollBehavior,
+    onPlayerVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var videos by remember { mutableStateOf(BilibiliHomeRepository.cachedRecommendations()) }
     var loading by remember { mutableStateOf(false) }
@@ -101,9 +102,9 @@ fun HomeScreen(
                 if (source == NestedScrollSource.UserInput && gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 && !loading) {
                     if (available.y > 0f) {
                         pullDistance += available.y
-                        if (pullDistance > 96f && !refreshTriggered) {
+                        // Only arm the refresh while dragging. The request starts after release.
+                        if (pullDistance > 96f) {
                             refreshTriggered = true
-                            scope.launch { loadFeed(0) }
                         }
                     } else if (available.y < 0f) {
                         pullDistance = 0f
@@ -113,11 +114,20 @@ fun HomeScreen(
                 return Offset.Zero
             }
             override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-                pullDistance = 0f
-                refreshTriggered = false
+                if (pullDistance > 96f && refreshTriggered && !loading) {
+                    refreshTriggered = false
+                    scope.launch { loadFeed(0) }
+                } else {
+                    pullDistance = 0f
+                    refreshTriggered = false
+                }
                 return androidx.compose.ui.unit.Velocity.Zero
             }
         }
+    }
+
+    LaunchedEffect(selectedVideo != null) {
+        onPlayerVisibilityChanged(selectedVideo != null)
     }
 
     LaunchedEffect(Unit) {
