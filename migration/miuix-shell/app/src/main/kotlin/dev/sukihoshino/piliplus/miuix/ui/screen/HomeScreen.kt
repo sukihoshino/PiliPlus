@@ -18,8 +18,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,9 +75,14 @@ fun HomeScreen(
         loadFeed(0)
     }
 
+    PullToRefreshBox(
+        isRefreshing = loading && videos.isNotEmpty(),
+        onRefresh = { scope.launch { loadFeed(0) } },
+        modifier = modifier.fillMaxSize(),
+    ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = PiliPlusUiTokens.PageHorizontalPadding,
             top = PiliPlusUiTokens.PageVerticalPadding,
@@ -87,12 +92,7 @@ fun HomeScreen(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            HomeHeader(
-                loading = loading,
-                onRefresh = { scope.launch { loadFeed(0) } },
-            )
-        }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { HomeHeader() }
         if (errorMessage != null && videos.isEmpty()) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 FeedMessage(
@@ -131,52 +131,8 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(
-    loading: Boolean,
-    onRefresh: () -> Unit,
-) {
+private fun HomeHeader() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PiliPlusCard(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PiliPlusUiTokens.HeroContentPadding,
-            cornerRadius = 28.dp,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        text = "PILIPLUS · MIUIX",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "为你推荐",
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Text(
-                        text = "来自哔哩哔哩的个性化视频流",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                androidx.compose.material3.IconButton(
-                    onClick = onRefresh,
-                    enabled = !loading,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "刷新推荐",
-                        tint = MiuixTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
         PiliPlusCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = 14.dp,
@@ -189,25 +145,11 @@ private fun HomeHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "搜索视频、番剧和 UP 主",
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+                Icon(imageVector = Icons.Rounded.Search, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
+                Text(text = "搜索视频、番剧和 UP 主", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
-        Text(
-            text = if (loading) "正在获取推荐内容…" else "推荐视频",
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Text(text = "推荐视频", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 
