@@ -554,7 +554,7 @@ private fun MaterialShellLayer(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            if (showSettings || selectedTab != AppTab.Home) Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
