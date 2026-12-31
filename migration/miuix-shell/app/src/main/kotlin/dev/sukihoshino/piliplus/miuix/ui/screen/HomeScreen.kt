@@ -1,42 +1,49 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import coil3.compose.AsyncImage
+import dev.sukihoshino.piliplus.miuix.data.BilibiliHomeRepository
+import dev.sukihoshino.piliplus.miuix.data.HomeVideo
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
-import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusInfoRow
-import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusSectionTitle
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
 
 @Composable
@@ -44,137 +51,79 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     scrollBehavior: ScrollBehavior,
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+    var videos by remember { mutableStateOf<List<HomeVideo>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var refreshIndex by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun loadFeed(index: Int) {
+        loading = true
+        errorMessage = null
+        try {
+            val result = BilibiliHomeRepository.loadRecommendations(index)
+            videos = if (index == 0) result else videos + result
+            refreshIndex = if (index == 0) result.size else refreshIndex + result.size
+        } catch (error: Exception) {
+            errorMessage = error.message ?: "网络请求失败，请稍后重试"
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadFeed(0)
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = PiliPlusUiTokens.PageHorizontalPadding,
             top = PiliPlusUiTokens.PageVerticalPadding,
             end = PiliPlusUiTokens.PageHorizontalPadding,
             bottom = 112.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(PiliPlusUiTokens.SectionSpacing),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            WelcomeCard()
-        }
-
-        item {
-            SearchEntryCard()
-        }
-
-        item {
-            PiliPlusSectionTitle(
-                title = "内容入口",
-                subtitle = "常用内容分类，后续会接入真实列表。",
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            HomeHeader(
+                loading = loading,
+                onRefresh = { scope.launch { loadFeed(0) } },
             )
         }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(PiliPlusUiTokens.CardSpacing)) {
-                QuickEntryCard(
-                    title = "视频",
-                    description = "推荐与分区",
-                    icon = Icons.Rounded.PlayArrow,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickEntryCard(
-                    title = "番剧",
-                    description = "追番与时间表",
-                    icon = Icons.Rounded.FavoriteBorder,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickEntryCard(
-                    title = "我的",
-                    description = "账户与收藏",
-                    icon = Icons.Rounded.Person,
-                    modifier = Modifier.weight(1f),
+        if (errorMessage != null && videos.isEmpty()) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                FeedMessage(
+                    title = "首页推荐暂时不可用",
+                    message = errorMessage ?: "请检查网络连接后重试",
+                    action = "重新加载",
+                    onAction = { scope.launch { loadFeed(0) } },
                 )
             }
-        }
-
-        item {
-            PiliPlusSectionTitle(
-                title = "继续观看",
-                subtitle = "播放器和播放记录接入后，会在这里恢复进度。",
-            )
-        }
-
-        item {
-            ContinueWatchingCard()
-        }
-
-        item {
-            PiliPlusSectionTitle(
-                title = "迁移模块",
-                subtitle = "先搭好页面骨架，再按功能逐项迁移。",
-            )
-        }
-
-        item {
-            MigrationModulesCard()
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun WelcomeCard() {
-    PiliPlusCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PiliPlusUiTokens.HeroContentPadding,
-        cornerRadius = 30.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Text(
-                    text = "PILIPLUS · MIUIX",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "PiliPlus",
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    text = "原生体验，从这里开始。",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    text = "Flutter 版本继续保留，原生界面会在独立模块中逐步重建。",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
-                )
+        } else if (videos.isEmpty() && loading) {
+            items(6) {
+                VideoSkeleton()
             }
-
-            Box(
-                modifier = Modifier
-                    .size(62.dp)
-                    .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(34.dp),
+        } else {
+            items(videos, key = { it.aid }) { video ->
+                HomeVideoCard(video)
+            }
+            if (errorMessage != null) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "加载更多失败：$errorMessage",
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                FeedFooter(
+                    loading = loading,
+                    onLoadMore = { scope.launch { loadFeed(refreshIndex) } },
                 )
             }
         }
@@ -182,145 +131,210 @@ private fun WelcomeCard() {
 }
 
 @Composable
-private fun SearchEntryCard() {
-    PiliPlusCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
-            contentColor = MiuixTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "搜索视频、番剧和 UP 主",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "搜索交互将在后续迁移阶段接入",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickEntryCard(
-    title: String,
-    description: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier,
+private fun HomeHeader(
+    loading: Boolean,
+    onRefresh: () -> Unit,
 ) {
-    PiliPlusCard(
-        modifier = modifier,
-        contentPadding = 12.dp,
-        colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
-            contentColor = MiuixTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = description,
-            fontSize = 11.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-    }
-}
-
-@Composable
-private fun ContinueWatchingCard() {
-    PiliPlusCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainer,
-            contentColor = MiuixTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PiliPlusCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PiliPlusUiTokens.HeroContentPadding,
+            cornerRadius = 28.dp,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 76.dp, height = 66.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        text = "PILIPLUS · MIUIX",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "为你推荐",
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = "来自哔哩哔哩的个性化视频流",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                androidx.compose.material3.IconButton(
+                    onClick = onRefresh,
+                    enabled = !loading,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "刷新推荐",
+                        tint = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        PiliPlusCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = 14.dp,
+            colors = CardDefaults.defaultColors(
+                color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+                contentColor = MiuixTheme.colorScheme.onSurface,
+            ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
+                    imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = "播放器模块待迁移",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "接入后将显示最近播放、播放进度和离线缓存。",
-                    fontSize = 12.sp,
+                    text = "搜索视频、番剧和 UP 主",
+                    fontSize = 14.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
+            }
+        }
+        Text(
+            text = if (loading) "正在获取推荐内容…" else "推荐视频",
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun HomeVideoCard(video: HomeVideo) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(17.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .clickable { /* Video detail route will be migrated next. */ },
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            AsyncImage(
+                model = video.cover,
+                contentDescription = video.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            if (video.durationSeconds > 0) {
+                Text(
+                    text = formatDuration(video.durationSeconds),
+                    fontSize = 10.sp,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.68f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = 9.dp).padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = video.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 2,
+                minLines = 2,
+            )
+            Text(
+                text = video.author.ifBlank { "哔哩哔哩用户" },
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
+            Text(
+                text = listOfNotNull(
+                    video.views.takeIf { it.isNotBlank() },
+                    video.danmaku.takeIf { it.isNotBlank() }?.let { "$it 弹幕" },
+                ).joinToString(" · "),
+                fontSize = 10.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeedMessage(
+    title: String,
+    message: String,
+    action: String,
+    onAction: () -> Unit,
+) {
+    PiliPlusCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(message, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            androidx.compose.material3.TextButton(onClick = onAction) {
+                Text(action, color = MiuixTheme.colorScheme.primary)
             }
         }
     }
 }
 
 @Composable
-private fun MigrationModulesCard() {
-    PiliPlusCard(
+private fun VideoSkeleton() {
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = 12.dp,
-        cornerRadius = 24.dp,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        val rows = listOf(
-            Triple(Icons.Rounded.PlayArrow, "视频与播放器", "播放、解码、弹幕和字幕"),
-            Triple(Icons.Rounded.Search, "搜索与发现", "综合搜索、分区和筛选"),
-            Triple(Icons.Rounded.FavoriteBorder, "动态与关注", "动态、关注列表和互动"),
-            Triple(Icons.Rounded.Person, "账户与个人中心", "登录态、消息、收藏和历史"),
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(15.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
         )
-
-        rows.forEachIndexed { index, row ->
-            if (index > 0) {
-                HorizontalDivider()
-            }
-            PiliPlusInfoRow(
-                icon = row.first,
-                title = row.second,
-                summary = row.third,
-            )
-        }
+        Box(
+            modifier = Modifier.fillMaxWidth(0.9f).height(13.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth(0.55f).height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+        )
     }
+}
+
+@Composable
+private fun FeedFooter(
+    loading: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    androidx.compose.material3.TextButton(
+        onClick = onLoadMore,
+        enabled = !loading,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    ) {
+        Text(if (loading) "正在加载…" else "加载更多", color = MiuixTheme.colorScheme.primary)
+    }
+}
+
+private fun formatDuration(seconds: Int): String {
+    val minutes = seconds / 60
+    val remainder = seconds % 60
+    return "%d:%02d".format(minutes, remainder)
 }
