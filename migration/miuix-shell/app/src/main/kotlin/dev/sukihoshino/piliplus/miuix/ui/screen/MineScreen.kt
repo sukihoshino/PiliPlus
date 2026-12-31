@@ -196,19 +196,6 @@ fun MineScreen(
                 }
             }
         }
-        item {
-            PiliPlusCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings), contentPadding = 14.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("设置", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
-                        Text("推荐流、播放器、弹幕、评论与外观", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-            }
-        }
     }
 }
 

@@ -30,6 +30,9 @@ object BilibiliPlaybackRepository {
     suspend fun loadSource(aid: Long, bvid: String, cid: Long): PlaybackSource =
         withContext(Dispatchers.IO) {
             require(aid > 0L || bvid.isNotBlank()) { "视频标识无效" }
+            // Public playback must work before login. Obtain browser-fingerprint cookies
+            // (buvid3/buvid4) and request the progressive stream without user credentials.
+            ensureAnonymousCookie()
             val resolvedCid = if (cid > 0L) cid else resolveCid(aid, bvid)
             val mixinKey = loadMixinKey()
             val params = linkedMapOf(
@@ -37,9 +40,10 @@ object BilibiliPlaybackRepository {
                 "bvid" to bvid,
                 "cid" to resolvedCid.toString(),
                 "qn" to "32",
-                "fnval" to "1",
+                // fnval=0 asks for the progressive durl format consumed by this player.
+                "fnval" to "0",
                 "fnver" to "0",
-                "fourk" to "1",
+                "fourk" to "0",
             ).filterValues { it.isNotBlank() }.toMutableMap()
             params["wts"] = (System.currentTimeMillis() / 1000L).toString()
             val query = params.toSortedMap().entries.joinToString("&") { (key, value) ->
@@ -50,13 +54,13 @@ object BilibiliPlaybackRepository {
                 "https://api.bilibili.com/x/player/wbi/playurl?$query&w_rid=$signature",
             )
             if (response.optInt("code", -1) != 0) {
-                error(response.optString("message").ifBlank { "无法获取播放地址" })
+                error(response.optString("message").ifBlank { "游客播放暂不可用，请稍后重试" })
             }
             val data = response.optJSONObject("data") ?: error("播放接口未返回数据")
             val durl = data.optJSONArray("durl")
             val source = durl?.optJSONObject(0)?.optString("url").orEmpty()
             if (source.isBlank()) {
-                error("当前视频未提供可用的渐进式播放地址，DASH 多轨播放将在下一阶段接入")
+                error("当前视频没有可用的游客渐进式播放地址")
             }
             PlaybackSource(
                 url = source,
@@ -73,6 +77,23 @@ object BilibiliPlaybackRepository {
         val cid = pages?.optJSONObject(0)?.optLong("cid") ?: 0L
         if (cid <= 0L) error("视频分 P 信息缺失")
         return cid
+    }
+
+    private fun ensureAnonymousCookie() {
+        if (cachedBiliCookie.isNotBlank()) return
+        runCatching {
+            val fingerprint = requestJson(
+                "https://api.bilibili.com/x/frontend/finger/spi",
+                cookie = null,
+            )
+            val data = fingerprint.optJSONObject("data")
+            val buvid3 = data?.optString("b_3").orEmpty()
+            val buvid4 = data?.optString("b_4").orEmpty()
+            cachedBiliCookie = buildList {
+                if (buvid3.isNotBlank()) add("buvid3=$buvid3")
+                if (buvid4.isNotBlank()) add("buvid4=$buvid4")
+            }.joinToString("; ")
+        }
     }
 
     private fun loadMixinKey(): String {
