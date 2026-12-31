@@ -27,10 +27,6 @@ object BilibiliPlaybackRepository {
         27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13,
     )
 
-    fun setLoginCookie(cookie: String) {
-        cachedBiliCookie = cookie
-    }
-
     suspend fun loadSource(aid: Long, bvid: String, cid: Long): PlaybackSource =
         withContext(Dispatchers.IO) {
             require(aid > 0L || bvid.isNotBlank()) { "视频标识无效" }
