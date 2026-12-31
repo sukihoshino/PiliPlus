@@ -128,6 +128,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
