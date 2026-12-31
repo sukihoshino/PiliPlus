@@ -119,7 +119,9 @@ fun HomeScreen(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Fixed(2),
-        modifier = modifier.fillMaxSize().nestedScroll(pullRefreshConnection),
+        modifier = modifier.fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .nestedScroll(pullRefreshConnection),
         contentPadding = PaddingValues(
             start = PiliPlusUiTokens.PageHorizontalPadding,
             top = PiliPlusUiTokens.PageVerticalPadding,
