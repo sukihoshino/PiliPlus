@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -51,12 +52,16 @@ fun VideoPlayerScreen(
     var loading by remember(video.aid, video.bvid) { mutableStateOf(true) }
     var error by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var sourceUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var playbackError by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
 
     val httpFactory = remember {
         DefaultHttpDataSource.Factory().setUserAgent(
             "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
         ).setDefaultRequestProperties(
-            mapOf("Referer" to "https://www.bilibili.com/"),
+            mapOf(
+                "Referer" to "https://www.bilibili.com/",
+                "Accept" to "*/*",
+            ),
         )
     }
     val exoPlayer = remember {
@@ -69,13 +74,25 @@ fun VideoPlayerScreen(
             }
     }
 
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = "播放失败：${error.errorCodeName}（${error.message ?: "媒体流错误"}）"
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
     LaunchedEffect(video.aid, video.bvid, video.cid) {
         loading = true
         error = null
+        playbackError = null
         sourceUrl = null
         try {
             val source = BilibiliPlaybackRepository.loadSource(video.aid, video.bvid, video.cid)
             sourceUrl = source.url
+            httpFactory.setDefaultRequestProperties(source.requestHeaders)
             exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(source.url)))
             exoPlayer.prepare()
             exoPlayer.play()
@@ -119,6 +136,7 @@ fun VideoPlayerScreen(
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
                             useController = true
+                            keepScreenOn = true
                             player = exoPlayer
                         }
                     },
@@ -134,6 +152,15 @@ fun VideoPlayerScreen(
                     modifier = Modifier.padding(20.dp),
                 )
             }
+        }
+
+        if (playbackError != null) {
+            Text(
+                text = playbackError ?: "播放失败",
+                color = Color.White.copy(alpha = 0.9f),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp),
+            )
         }
 
         if (error != null) {

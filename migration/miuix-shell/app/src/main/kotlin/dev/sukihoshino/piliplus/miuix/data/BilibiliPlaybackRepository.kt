@@ -12,6 +12,7 @@ data class PlaybackSource(
     val url: String,
     val durationMs: Long,
     val quality: Int,
+    val requestHeaders: Map<String, String>,
 )
 
 object BilibiliPlaybackRepository {
@@ -40,8 +41,8 @@ object BilibiliPlaybackRepository {
                 "bvid" to bvid,
                 "cid" to resolvedCid.toString(),
                 "qn" to "32",
-                // fnval=0 asks for the progressive durl format consumed by this player.
-                "fnval" to "0",
+                // Ask for all formats; prefer progressive durl when Bilibili provides it.
+                "fnval" to "4048",
                 "fnver" to "0",
                 "fourk" to "0",
             ).filterValues { it.isNotBlank() }.toMutableMap()
@@ -58,14 +59,29 @@ object BilibiliPlaybackRepository {
             }
             val data = response.optJSONObject("data") ?: error("播放接口未返回数据")
             val durl = data.optJSONArray("durl")
-            val source = durl?.optJSONObject(0)?.optString("url").orEmpty()
+            val firstSegment = durl?.optJSONObject(0)
+            val source = firstSegment?.optString("url").orEmpty().ifBlank {
+                firstSegment?.optJSONArray("backup_url")?.optString(0).orEmpty()
+            }
             if (source.isBlank()) {
-                error("当前视频没有可用的游客渐进式播放地址")
+                val dash = data.optJSONObject("dash")
+                val video = dash?.optJSONArray("video")?.optJSONObject(0)
+                val videoUrl = video?.optString("baseUrl").orEmpty()
+                    .ifBlank { video?.optString("base_url").orEmpty() }
+                if (videoUrl.isNotBlank()) {
+                    error("该视频仅返回 DASH 分离音视频流，当前播放器尚未完成 DASH 合流；已成功取得视频流地址")
+                }
+                error("Bilibili 未返回可播放地址（游客模式可能受清晰度或版权限制）")
             }
             PlaybackSource(
                 url = source,
                 durationMs = data.optLong("timelength"),
                 quality = data.optInt("quality", 32),
+                requestHeaders = buildMap {
+                    put("Referer", "https://www.bilibili.com/video/$bvid")
+                    put("User-Agent", USER_AGENT)
+                    if (cachedBiliCookie.isNotBlank()) put("Cookie", cachedBiliCookie)
+                },
             )
         }
 

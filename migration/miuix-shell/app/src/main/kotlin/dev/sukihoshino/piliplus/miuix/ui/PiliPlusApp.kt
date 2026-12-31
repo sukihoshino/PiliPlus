@@ -288,7 +288,7 @@ private fun MiuixShellLayer(
         MiuixScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                if (!playerVisible) {
+                if (!playerVisible && (showSettings || selectedTab != AppTab.Home)) {
                     GlassTopAppBar(
                         title = pageTitle,
                         largeTitle = pageTitle,
@@ -323,7 +323,7 @@ private fun MiuixShellLayer(
             }
         }
 
-        if (showDock && !settingsOverlayVisible) {
+        if (showDock && !settingsOverlayVisible && !playerVisible) {
             LiquidGlassDock(
                 items = items,
                 selectedIndex = AppTab.entries.indexOf(dockSelectedTab),
