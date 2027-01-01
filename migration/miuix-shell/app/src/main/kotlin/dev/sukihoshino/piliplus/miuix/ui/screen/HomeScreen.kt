@@ -325,7 +325,7 @@ private fun HomeHeader(onOpenMine: () -> Unit) {
     ) {
         PiliPlusCard(
             modifier = Modifier.weight(1f).height(48.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            contentPadding = 12.dp,
             colors = CardDefaults.defaultColors(
                 color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                 contentColor = MiuixTheme.colorScheme.onSurface,
