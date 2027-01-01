@@ -69,6 +69,7 @@ import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import dev.sukihoshino.piliplus.miuix.data.BilibiliMineRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import dev.sukihoshino.piliplus.miuix.data.MineEntry
+import dev.sukihoshino.piliplus.miuix.data.MineContentCounts
 import dev.sukihoshino.piliplus.miuix.data.MineSection
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
@@ -102,6 +103,8 @@ fun MineScreen(
     var anonymousMode by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
     var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
+    var contentCounts by remember { mutableStateOf<MineContentCounts?>(null) }
+    var contentCountsLoading by remember { mutableStateOf(false) }
     var activeSection by remember { mutableStateOf<MineSection?>(null) }
     var pendingSection by remember { mutableStateOf<MineSection?>(null) }
     var folderId by remember { mutableStateOf<Long?>(null) }
@@ -134,6 +137,16 @@ fun MineScreen(
 
     LaunchedEffect(Unit) {
         loggedUser = BilibiliLoginRepository.currentUser(context)
+    }
+
+    LaunchedEffect(loggedUser?.mid) {
+        val mid = loggedUser?.mid?.toLongOrNull() ?: run {
+            contentCounts = null
+            return@LaunchedEffect
+        }
+        contentCountsLoading = true
+        contentCounts = runCatching { BilibiliMineRepository.loadContentCounts(context, mid) }.getOrNull()
+        contentCountsLoading = false
     }
 
     fun handleNestedBack() {
@@ -795,7 +808,17 @@ fun MineScreen(
                             Text(section.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                         Text(
-                            if (loggedUser == null) "登录后查看" else "查看",
+                            when {
+                                loggedUser == null -> "—"
+                                contentCountsLoading -> "…"
+                                else -> when (section.section) {
+                                    MineSection.Favorites -> contentCounts?.favorites?.toString() ?: "—"
+                                    MineSection.History -> contentCounts?.history?.toString() ?: "—"
+                                    MineSection.Later -> contentCounts?.later?.toString() ?: "—"
+                                    MineSection.Subscriptions -> contentCounts?.subscriptions?.toString() ?: "—"
+                                    else -> "—"
+                                }
+                            },
                             fontSize = 11.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
