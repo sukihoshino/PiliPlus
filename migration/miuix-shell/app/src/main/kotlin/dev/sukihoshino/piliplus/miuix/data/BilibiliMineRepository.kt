@@ -250,12 +250,19 @@ object BilibiliMineRepository {
                     .ifBlank { original?.optJSONObject("modules")?.optJSONObject("module_dynamic")
                         ?.optJSONObject("major")?.optJSONObject("archive")?.optString("cover").orEmpty() }
                 val userName = author?.optString("name").orEmpty()
+                val isDeletedVideo = item.optString("type") == "DYNAMIC_TYPE_AV" &&
+                    (archive == null || bvid.isBlank() || cover.isBlank())
+                val subtitle = if (isDeletedVideo) {
+                    listOf(userName, "视频已删除或不可见").filter { it.isNotBlank() }.joinToString(" · ")
+                } else {
+                    listOf(userName, desc.takeIf { it != title })
+                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+                }
                 add(MineEntry(
                     id = item.optString("id_str").ifBlank { "dynamic-$i-" + item.optString("type") },
                     title = title,
-                    cover = secureUrl(cover),
-                    subtitle = listOf(userName, desc.takeIf { it != title })
-                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                    cover = if (isDeletedVideo) "" else secureUrl(cover),
+                    subtitle = subtitle,
                     aid = aid,
                     bvid = bvid,
                     cid = archive?.optLong("cid") ?: 0L,
