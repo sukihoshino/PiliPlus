@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -990,7 +989,51 @@ private fun collectPiliPlusAppLogs(): String {
     val redacted = raw
         .replace(
             Regex("(?i)(SESSDATA|bili_jct|DedeUserID|access_token|refresh_token|access_key|csrf|cookie)\\s*[=:]\\s*[^\\s&;,]+"),
-            "$1=<已遮挡>",
+            "\${',
+        )
+        .replace(
+            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
+            "\${',
+        )
+    return buildString {
+        appendLine("PiliPlus MIUIX application log")
+        appendLine("UID: $uid")
+        appendLine("Captured epoch millis: ${System.currentTimeMillis()}")
+        appendLine("Buffers: all; filtered to this app UID")
+        appendLine("Sensitive values are redacted where recognized.")
+        appendLine("--------------------------------------------------")
+        append(redacted)
+    }
+}
+}1=<已遮挡>",
+        )
+        .replace(
+            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
+            "$1<已遮挡>",
+        )
+    return buildString {
+        appendLine("PiliPlus MIUIX application log")
+        appendLine("UID: $uid")
+        appendLine("Captured: ${java.time.Instant.now()}")
+        appendLine("Buffers: all; filtered to this app UID")
+        appendLine("Sensitive values are redacted where recognized.")
+        appendLine("--------------------------------------------------")
+        append(redacted)
+    }
+}
+}1<已遮挡>",
+        )
+    return buildString {
+        appendLine("PiliPlus MIUIX application log")
+        appendLine("UID: $uid")
+        appendLine("Captured: ${java.time.Instant.now()}")
+        appendLine("Buffers: all; filtered to this app UID")
+        appendLine("Sensitive values are redacted where recognized.")
+        appendLine("--------------------------------------------------")
+        append(redacted)
+    }
+}
+}1=<已遮挡>",
         )
         .replace(
             Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
