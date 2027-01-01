@@ -60,6 +60,13 @@ data class BiliProfile(
     val likes: Long,
 )
 
+data class MineContentCounts(
+    val favorites: Long? = null,
+    val history: Long? = null,
+    val later: Long? = null,
+    val subscriptions: Long? = null,
+)
+
 object BilibiliMineRepository {
     private const val PREFS = "bilibili_login"
     private const val USER_AGENT =
@@ -233,6 +240,35 @@ object BilibiliMineRepository {
         }
         val nextOffset = data.optString("offset")
         return MinePageResult(items, nextOffset.isNotBlank() && items.isNotEmpty(), nextOffset = nextOffset)
+    }
+
+    suspend fun loadContentCounts(context: Context, mid: Long): MineContentCounts = withContext(Dispatchers.IO) {
+        require(mid > 0L) { "无法读取账号 UID" }
+        val cookie = storedCookie(context)
+        fun count(data: JSONObject): Long? {
+            val value = when {
+                data.has("count") -> data.optLong("count", -1L)
+                data.optJSONObject("page")?.has("count") == true -> data.optJSONObject("page")?.optLong("count", -1L) ?: -1L
+                data.optJSONObject("info")?.has("count") == true -> data.optJSONObject("info")?.optLong("count", -1L) ?: -1L
+                else -> -1L
+            }
+            return value.takeIf { it >= 0L }
+        }
+        val favorites = runCatching {
+            count(getData("https://api.bilibili.com/x/v3/fav/folder/created/list", mapOf("pn" to "1", "ps" to "1", "up_mid" to mid.toString()), cookie))
+        }.getOrNull()
+        val history = runCatching {
+            count(getData("https://api.bilibili.com/x/web-interface/history/cursor", mapOf("ps" to "1", "type" to "all", "max" to "0", "view_at" to "0"), cookie))
+        }.getOrNull()
+        val later = runCatching {
+            val params = linkedMapOf("pn" to "1", "ps" to "1", "viewed" to "0", "key" to "", "asc" to "false", "need_split" to "true", "web_location" to "333.881")
+            val query = signedQuery(params, cookie)
+            count(getData("https://api.bilibili.com/x/v2/history/toview/web?$query", emptyMap(), cookie))
+        }.getOrNull()
+        val subscriptions = runCatching {
+            count(getData("https://api.bilibili.com/x/v3/fav/folder/collected/list", mapOf("up_mid" to mid.toString(), "ps" to "1", "pn" to "1", "platform" to "web"), cookie))
+        }.getOrNull()
+        MineContentCounts(favorites, history, later, subscriptions)
     }
 
     suspend fun loadProfile(context: Context, mid: Long): BiliProfile = withContext(Dispatchers.IO) {
