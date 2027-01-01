@@ -94,6 +94,7 @@ fun HomeScreen(
     var searchResults by remember { mutableStateOf<List<HomeVideo>>(emptyList()) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val gridState = rememberLazyGridState()
