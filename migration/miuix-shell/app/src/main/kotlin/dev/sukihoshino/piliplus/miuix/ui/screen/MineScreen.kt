@@ -124,6 +124,10 @@ fun MineScreen(
     var profileHasMore by remember { mutableStateOf(false) }
     var profileLoading by remember { mutableStateOf(false) }
     var profileError by remember { mutableStateOf<String?>(null) }
+    var profileRelationSection by remember { mutableStateOf<MineSection?>(null) }
+    var profileRelationEntries by remember { mutableStateOf<List<MineEntry>>(emptyList()) }
+    var profileRelationPage by remember { mutableIntStateOf(1) }
+    var profileRelationHasMore by remember { mutableStateOf(false) }
     val backProgress = remember { Animatable(0f) }
     var backGestureActive by remember { mutableStateOf(false) }
     var backSwipeDirection by remember { mutableStateOf(1f) }
@@ -138,6 +142,9 @@ fun MineScreen(
             selectedVideo != null -> selectedVideo = null
             selectedProfileMid != null -> {
                 selectedProfileMid = null
+                profileRelationSection = null
+                profileRelationEntries = emptyList()
+                profileRelationPage = 1
                 profile = null
                 profileVideos = emptyList()
                 profilePage = 1
@@ -185,18 +192,23 @@ fun MineScreen(
         }
     }
 
-    LaunchedEffect(selectedProfileMid, profilePage) {
+    LaunchedEffect(selectedProfileMid, profilePage, profileRelationSection, profileRelationPage) {
         val mid = selectedProfileMid ?: return@LaunchedEffect
         profileLoading = true
         profileError = null
         try {
-            if (profilePage == 1) {
-                profile = BilibiliMineRepository.loadProfile(context, mid)
-                profileVideos = emptyList()
+            if (profile == null) profile = BilibiliMineRepository.loadProfile(context, mid)
+            if (profileRelationSection == null) {
+                if (profilePage == 1) profileVideos = emptyList()
+                val result = BilibiliMineRepository.loadUserArchives(context, mid, profilePage)
+                profileVideos = if (profilePage == 1) result.items else profileVideos + result.items
+                profileHasMore = result.hasMore
+            } else {
+                if (profileRelationPage == 1) profileRelationEntries = emptyList()
+                val result = BilibiliMineRepository.load(context, profileRelationSection!!, mid, profileRelationPage)
+                profileRelationEntries = if (profileRelationPage == 1) result.items else profileRelationEntries + result.items
+                profileRelationHasMore = result.hasMore
             }
-            val result = BilibiliMineRepository.loadUserArchives(context, mid, profilePage)
-            profileVideos = if (profilePage == 1) result.items else profileVideos + result.items
-            profileHasMore = result.hasMore
         } catch (failure: Exception) {
             profileError = failure.message ?: "用户主页加载失败"
         } finally {
@@ -432,9 +444,20 @@ fun MineScreen(
             item {
                 PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        MineStat("关注", profile?.following?.toString() ?: "--") {}
-                        MineStat("粉丝", profile?.followers?.toString() ?: "--") {}
-                        MineStat("投稿", profile?.archiveCount?.toString() ?: "--") {}
+                        MineStat("关注", profile?.following?.toString() ?: "--") {
+                            profileRelationSection = MineSection.Following
+                            profileRelationPage = 1
+                            profileRelationEntries = emptyList()
+                        }
+                        MineStat("粉丝", profile?.followers?.toString() ?: "--") {
+                            profileRelationSection = MineSection.Followers
+                            profileRelationPage = 1
+                            profileRelationEntries = emptyList()
+                        }
+                        MineStat("投稿", profile?.archiveCount?.toString() ?: "--") {
+                            profileRelationSection = null
+                            profilePage = 1
+                        }
                         MineStat("获赞", profile?.likes?.toString() ?: "--") {}
                     }
                 }
@@ -443,26 +466,25 @@ fun MineScreen(
                 item { Text(profileError ?: "用户主页加载失败", color = MiuixTheme.colorScheme.primary, fontSize = 12.sp) }
             }
             item {
-                Text("投稿视频", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                Text(if (profileRelationSection == MineSection.Following) "关注列表" else if (profileRelationSection == MineSection.Followers) "粉丝列表" else "投稿视频", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
             }
             if (profileVideos.isEmpty() && profileLoading) {
                 item { androidx.compose.material3.CircularProgressIndicator() }
             }
-            items(profileVideos, key = { it.id }) { entry ->
+            items(if (profileRelationSection == null) profileVideos else profileRelationEntries, key = { it.id }) { entry ->
+                val relationMode = profileRelationSection != null
                 PiliPlusCard(
                     modifier = Modifier.fillMaxWidth().clickable {
-                        selectedVideo = HomeVideo(
-                            aid = entry.aid,
-                            bvid = entry.bvid,
-                            cid = entry.cid,
-                            title = entry.title,
-                            cover = entry.cover,
-                            author = profile?.name.orEmpty(),
-                            authorId = selectedProfileMid ?: 0L,
-                            durationSeconds = 0,
-                            views = entry.subtitle.substringBefore(" · "),
-                            danmaku = "",
-                        )
+                        if (relationMode && entry.userMid > 0L) {
+                            openProfile(entry.userMid)
+                        } else if (entry.aid > 0L || entry.bvid.isNotBlank()) {
+                            selectedVideo = HomeVideo(
+                                aid = entry.aid, bvid = entry.bvid, cid = entry.cid,
+                                title = entry.title, cover = entry.cover,
+                                author = profile?.name.orEmpty(), authorId = selectedProfileMid ?: 0L,
+                                durationSeconds = 0, views = entry.subtitle.substringBefore(" · "), danmaku = "",
+                            )
+                        }
                     },
                     contentPadding = 12.dp,
                 ) {
@@ -470,20 +492,23 @@ fun MineScreen(
                         AsyncImage(
                             model = entry.cover,
                             contentDescription = null,
-                            modifier = Modifier.size(width = 112.dp, height = 70.dp).clip(RoundedCornerShape(9.dp)),
+                            modifier = Modifier.size(if (relationMode) 52.dp else 112.dp, if (relationMode) 52.dp else 70.dp).clip(if (relationMode) CircleShape else RoundedCornerShape(9.dp)),
                             contentScale = ContentScale.Crop,
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(entry.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(entry.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
+                        if (relationMode) Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                 }
             }
-            if (profileHasMore) {
+            if ((if (profileRelationSection == null) profileHasMore else profileRelationHasMore)) {
                 item {
                     PiliPlusCard(
-                        modifier = Modifier.fillMaxWidth().clickable(enabled = !profileLoading) { profilePage++ },
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !profileLoading) {
+                            if (profileRelationSection == null) profilePage++ else profileRelationPage++
+                        },
                         contentPadding = 13.dp,
                     ) {
                         Text(if (profileLoading) "加载中…" else "加载更多", modifier = Modifier.align(Alignment.CenterHorizontally), color = MiuixTheme.colorScheme.primary, fontSize = 13.sp)
