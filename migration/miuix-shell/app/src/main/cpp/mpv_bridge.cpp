@@ -220,6 +220,8 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativePollError(JNIEnv* env, jclass, jlong handle) {
     auto* player = from_handle(handle);
     if (player == nullptr || player->context == nullptr) return nullptr;
+    std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return nullptr;
     for (int i = 0; i < 32; ++i) {
         MpvEvent* event = g_api.wait_event(player->context, 0.0);
         if (event == nullptr || event->event_id == 0) break;
