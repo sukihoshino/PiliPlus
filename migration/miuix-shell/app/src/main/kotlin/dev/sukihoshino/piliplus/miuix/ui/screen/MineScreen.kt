@@ -117,7 +117,7 @@ fun MineScreen(
             scope.launch {
                 exportingLogs = true
                 try {
-                    val logs = collectPiliPlusAppLogs()
+                    val logs = withContext(Dispatchers.IO) { collectPiliPlusAppLogs() }
                     withContext(Dispatchers.IO) {
                         val output = context.contentResolver.openOutputStream(uri)
                             ?: error("无法创建日志文件")
