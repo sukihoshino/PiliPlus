@@ -313,6 +313,7 @@ fun MineScreen(
             MinePreviewSection("历史记录", "最近观看的视频", Icons.Rounded.History, MineSection.History),
             MinePreviewSection("稍后再看", "保存待观看的内容", Icons.Rounded.BookmarkBorder, MineSection.Later),
             MinePreviewSection("订阅", "关注的合集与频道", Icons.Rounded.Person, MineSection.Subscriptions),
+            MinePreviewSection("我的动态", "查看自己发布的图文、视频和动态", Icons.Rounded.Message, MineSection.Dynamic),
         )
     }
 
