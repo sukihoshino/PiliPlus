@@ -1,3 +1,7 @@
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -34,17 +38,17 @@ val downloadMpvAndroidLibraries = tasks.register("downloadMpvAndroidLibraries") 
         mpvArchives.forEach { (name, url, expectedSha256) ->
             val archive = archiveDir.resolve(name)
             if (archive.exists()) {
-                val actual = java.security.MessageDigest.getInstance("SHA-256")
+                val actual = MessageDigest.getInstance("SHA-256")
                     .digest(archive.readBytes())
                     .joinToString("") { "%02x".format(it) }
                 if (actual != expectedSha256) archive.delete()
             }
             if (!archive.exists()) {
                 val temporary = archiveDir.resolve("$name.download")
-                java.net.URL(url).openStream().use { input ->
+                URL(url).openStream().use { input ->
                     temporary.outputStream().use { output -> input.copyTo(output) }
                 }
-                val actual = java.security.MessageDigest.getInstance("SHA-256")
+                val actual = MessageDigest.getInstance("SHA-256")
                     .digest(temporary.readBytes())
                     .joinToString("") { "%02x".format(it) }
                 check(actual == expectedSha256) { "MPV checksum mismatch: $name" }
@@ -54,7 +58,7 @@ val downloadMpvAndroidLibraries = tasks.register("downloadMpvAndroidLibraries") 
             val abi = name.removePrefix("default-").removeSuffix(".jar")
             val abiDir = jniRoot.resolve(abi).apply { mkdirs() }
             var extractedNativeLibrary = false
-            java.util.zip.ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            ZipInputStream(archive.inputStream().buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     if (!entry.isDirectory && entry.name.endsWith(".so")) {
@@ -103,8 +107,8 @@ android {
         // Android 15 (API 35) is the minimum supported OS.
         minSdk = 35
         targetSdk = 37
-        versionCode = 67
-        versionName = "0.3.64"
+        versionCode = 68
+        versionName = "0.3.65"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
