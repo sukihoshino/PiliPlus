@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
@@ -279,13 +280,12 @@ fun HomeScreen(
     if (pullDistance > 0f || refreshing) {
         Box(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
-                .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(50))
-                .padding(8.dp),
+                .size(40.dp).background(MiuixTheme.colorScheme.surfaceContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (refreshing) {
                 androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.height(22.dp),
+                    modifier = Modifier.size(22.dp),
                     strokeWidth = 2.dp,
                     color = MiuixTheme.colorScheme.primary,
                 )
@@ -294,7 +294,7 @@ fun HomeScreen(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = "下拉刷新",
                     tint = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.graphicsLayer {
+                    modifier = Modifier.size(22.dp).graphicsLayer {
                         rotationZ = (pullDistance / 96f * 360f).coerceIn(0f, 360f)
                     },
                 )
@@ -318,42 +318,44 @@ private fun HomeHeader(onOpenMine: () -> Unit) {
     val context = LocalContext.current
     var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
     LaunchedEffect(Unit) { loggedUser = BilibiliLoginRepository.currentUser(context) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).height(52.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         PiliPlusCard(
-            modifier = Modifier.weight(1f),
-            contentPadding = 14.dp,
+            modifier = Modifier.weight(1f).height(48.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             colors = CardDefaults.defaultColors(
-                color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+                color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                 contentColor = MiuixTheme.colorScheme.onSurface,
             ),
         ) {
             Row(
+                modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(imageVector = Icons.Rounded.Search, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
-                Text(text = "搜索视频、番剧和 UP 主", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Text("搜索视频、番剧和 UP 主", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1)
             }
         }
         Box(
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(50))
+            modifier = Modifier.size(48.dp).clip(CircleShape)
                 .background(MiuixTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClick = onOpenMine),
             contentAlignment = Alignment.Center,
         ) {
             if (!loggedUser?.face.isNullOrBlank()) {
-                AsyncImage(model = loggedUser?.face, contentDescription = "我的账号",
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(50)), contentScale = ContentScale.Crop)
+                AsyncImage(
+                    model = loggedUser?.face,
+                    contentDescription = "我的账号",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
             } else {
-                Icon(imageVector = Icons.Rounded.Person, contentDescription = "我的",
-                    tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.Person, contentDescription = "我的", tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
             }
-        }
         }
     }
 }

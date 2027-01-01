@@ -289,7 +289,7 @@ private fun MiuixShellLayer(
         MiuixScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                if (!playerVisible && (showSettings || selectedTab != AppTab.Home)) {
+                if (!playerVisible && (showSettings || (selectedTab != AppTab.Home && selectedTab != AppTab.Profile))) {
                     GlassTopAppBar(
                         title = pageTitle,
                         largeTitle = pageTitle,
@@ -565,7 +565,7 @@ private fun MaterialShellLayer(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (showSettings || selectedTab != AppTab.Home) Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            if (showSettings || (selectedTab != AppTab.Home && selectedTab != AppTab.Profile)) Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
