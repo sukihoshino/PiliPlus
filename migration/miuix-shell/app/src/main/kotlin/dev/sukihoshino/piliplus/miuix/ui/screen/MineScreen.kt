@@ -106,6 +106,7 @@ fun MineScreen(
     onUiModeChange: (AppUiMode) -> Unit = {},
     onPlayerVisibilityChanged: (Boolean) -> Unit = {},
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
+    isActive: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -243,7 +244,7 @@ fun MineScreen(
     val canHandleNestedBack = showLogin || selectedVideo != null ||
         selectedProfileMid != null || folderId != null || activeSection != null
 
-    PredictiveBackHandler(enabled = canHandleNestedBack) { events ->
+    PredictiveBackHandler(enabled = isActive && canHandleNestedBack) { events ->
         backGestureActive = true
         try {
             events.collect { event ->
@@ -291,8 +292,8 @@ fun MineScreen(
         }
     }
 
-    LaunchedEffect(selectedVideo != null, showLogin) {
-        onPlayerVisibilityChanged(selectedVideo != null || showLogin)
+    LaunchedEffect(selectedVideo != null, showLogin, isActive) {
+        onPlayerVisibilityChanged(isActive && (selectedVideo != null || showLogin))
     }
 
     LaunchedEffect(activeSection, folderId, page, reloadKey, loggedUser?.mid) {
