@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -292,6 +293,8 @@ fun MineScreen(
                 historyViewAt = result.nextViewAt
             }
             if (section == MineSection.Dynamic) dynamicOffset = result.nextOffset
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             errorMessage = failure.message ?: "加载失败，请稍后重试"
         } finally {
@@ -844,7 +847,7 @@ fun MineScreen(
                             Text(section.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                             Text(section.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
-                        if (section.section != MineSection.History) {
+                        if (section.section != MineSection.History && section.section != MineSection.Dynamic) {
                             Text(
                                 when {
                                     loggedUser == null -> "—"
