@@ -102,6 +102,7 @@ fun MineScreen(
     var page by remember { mutableStateOf(1) }
     var historyMax by remember { mutableStateOf(0L) }
     var historyViewAt by remember { mutableStateOf(0L) }
+    var dynamicOffset by remember { mutableStateOf("") }
     var reloadKey by remember { mutableStateOf(0) }
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
 
@@ -152,6 +153,7 @@ fun MineScreen(
                 viewAt = historyViewAt,
                 folderId = folderId,
                 folderType = folderType,
+                offset = dynamicOffset,
             )
             entries = if (page == 1) result.items else entries + result.items
             hasMore = result.hasMore
@@ -159,6 +161,7 @@ fun MineScreen(
                 historyMax = result.nextMax
                 historyViewAt = result.nextViewAt
             }
+            if (section == MineSection.Dynamic) dynamicOffset = result.nextOffset
         } catch (failure: Exception) {
             errorMessage = failure.message ?: "加载失败，请稍后重试"
         } finally {
@@ -197,6 +200,7 @@ fun MineScreen(
         page = 1
         historyMax = 0L
         historyViewAt = 0L
+        dynamicOffset = ""
         errorMessage = null
         reloadKey++
     }
@@ -286,6 +290,7 @@ fun MineScreen(
                         page = 1
                         historyMax = 0L
                         historyViewAt = 0L
+                        dynamicOffset = ""
                         reloadKey++
                     }
                 }

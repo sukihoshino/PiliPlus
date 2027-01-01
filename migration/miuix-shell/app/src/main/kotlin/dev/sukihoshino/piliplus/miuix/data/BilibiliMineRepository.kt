@@ -44,6 +44,7 @@ data class MinePageResult(
     val hasMore: Boolean,
     val nextMax: Long = 0L,
     val nextViewAt: Long = 0L,
+    val nextOffset: String = "",
 )
 
 object BilibiliMineRepository {
@@ -68,6 +69,7 @@ object BilibiliMineRepository {
         viewAt: Long = 0L,
         folderId: Long? = null,
         folderType: Int = 0,
+        offset: String = "",
     ): MinePageResult = withContext(Dispatchers.IO) {
         when (section) {
             MineSection.Offline -> loadOffline(context)
@@ -87,7 +89,7 @@ object BilibiliMineRepository {
             }
             MineSection.Following -> loadRelations(context, mid, page, followers = false)
             MineSection.Followers -> loadRelations(context, mid, page, followers = true)
-            MineSection.Dynamic -> loadDynamics(context, mid, page)
+            MineSection.Dynamic -> loadDynamics(context, mid, offset)
         }
     }
 
@@ -152,13 +154,13 @@ object BilibiliMineRepository {
     private suspend fun loadDynamics(
         context: Context,
         mid: Long,
-        page: Int,
+        offset: String,
     ): MinePageResult {
         require(mid > 0L) { "无法读取账号 UID，请重新登录" }
         val cookie = storedCookie(context)
         val params = linkedMapOf(
             "host_mid" to mid.toString(),
-            "offset" to "",
+            "offset" to offset,
             "features" to "itemOpusStyle,listOnlyfans",
             "timezone_offset" to "-480",
         )
@@ -200,8 +202,8 @@ object BilibiliMineRepository {
                 ))
             }
         }
-        val offset = data.optString("offset")
-        return MinePageResult(items, offset.isNotBlank() && items.isNotEmpty())
+        val nextOffset = data.optString("offset")
+        return MinePageResult(items, nextOffset.isNotBlank() && items.isNotEmpty(), nextOffset = nextOffset)
     }
 
     private suspend fun loadFavoriteFolders(context: Context, mid: Long, page: Int): MinePageResult {
