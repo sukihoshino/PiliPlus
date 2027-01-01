@@ -120,7 +120,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(J
     auto* player = from_handle(handle);
     if (player == nullptr || player->context == nullptr || surface == nullptr) return JNI_FALSE;
     std::lock_guard<std::mutex> guard(player->mutex);
-    detach_surface(player)
+    detach_surface(player);
+    (void)width;
+    (void)height;
     player->window = ANativeWindow_fromSurface(env, surface);
     if (player->window == nullptr) return JNI_FALSE;
     std::ostringstream wid;
