@@ -692,9 +692,7 @@ private fun ThemeModeToggleRow(uiMode: AppUiMode) {
         AppThemeMode.System -> isSystemInDarkTheme()
     }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable {
-            onThemeModeChange(if (checked) AppThemeMode.Light else AppThemeMode.Dark)
-        }.padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
