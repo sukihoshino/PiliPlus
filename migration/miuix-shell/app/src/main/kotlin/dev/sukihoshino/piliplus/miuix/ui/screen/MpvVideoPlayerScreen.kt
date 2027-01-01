@@ -73,6 +73,8 @@ fun MpvVideoPlayerScreen(
     var qualityOptions by remember { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
     var audioOptions by remember { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
     var currentSource by remember { mutableStateOf<PlaybackSource?>(null) }
+    var activeVideoCandidates by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeVideoIndex by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var positionSeconds by remember { mutableStateOf(0.0) }
@@ -106,6 +108,8 @@ fun MpvVideoPlayerScreen(
                 context, video.aid, video.bvid, selectedCid, selectedQuality, selectedAudioQuality
             )
             currentSource = source
+            activeVideoCandidates = (listOf(source.url) + source.backupVideoUrls).distinct()
+            activeVideoIndex = 0
             Log.i("PiliPlus-MPV", "播放源已获取 aid=${video.aid} cid=$selectedCid quality=${source.quality} audio=${source.audioQualityId} videoHost=${runCatching { java.net.URL(source.url).host }.getOrDefault("unknown")} audioHost=${source.audioUrl?.let { runCatching { java.net.URL(it).host }.getOrDefault("unknown") } ?: "none"}")
             qualityOptions = source.videoQualities
             audioOptions = source.audioQualities
@@ -133,7 +137,13 @@ fun MpvVideoPlayerScreen(
             isPaused = player.isPaused()
             val mpvFailure = player.pollError()
             if (!loading && mpvFailure != null) {
-                if (retryAttempts < 2) {
+                if (activeVideoIndex < activeVideoCandidates.lastIndex) {
+                    activeVideoIndex++
+                    val alternateUrl = activeVideoCandidates[activeVideoIndex]
+                    Log.w("PiliPlus-MPV", "主播放地址加载失败，切换备用视频源 index=$activeVideoIndex/${activeVideoCandidates.lastIndex} aid=${video.aid} cid=$selectedCid host=${runCatching { java.net.URL(alternateUrl).host }.getOrDefault("unknown")} reason=$mpvFailure")
+                    runCatching { player.open(alternateUrl, currentSource?.audioUrl, currentSource?.requestHeaders.orEmpty()) }
+                        .onFailure { Log.e("PiliPlus-MPV", "备用视频源打开失败 index=$activeVideoIndex", it) }
+                } else if (retryAttempts < 2) {
                     val attempt = retryAttempts
                     retryAttempts++
                     val quality = if (attempt == 0) selectedQuality else 32
@@ -144,6 +154,8 @@ fun MpvVideoPlayerScreen(
                             context, video.aid, video.bvid, selectedCid, quality, selectedAudioQuality
                         )
                         currentSource = refreshed
+                        activeVideoCandidates = (listOf(refreshed.url) + refreshed.backupVideoUrls).distinct()
+                        activeVideoIndex = 0
                         Log.w("PiliPlus-MPV", "MPV 播放错误，刷新播放源 attempt=${retryAttempts} aid=${video.aid} cid=$selectedCid reason=$mpvFailure")
                         player.open(refreshed.url, refreshed.audioUrl, refreshed.requestHeaders)
                         errorMessage = null
