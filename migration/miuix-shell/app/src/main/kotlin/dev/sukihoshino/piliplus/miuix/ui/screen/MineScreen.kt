@@ -38,6 +38,10 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +110,33 @@ fun MineScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var exportingLogs by remember { mutableStateOf(false) }
+    val logExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                exportingLogs = true
+                try {
+                    val logs = collectPiliPlusAppLogs()
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: error("无法创建日志文件")
+                        output.bufferedWriter(Charsets.UTF_8).use { it.write(logs) }
+                    }
+                    Toast.makeText(context, "应用日志已导出", Toast.LENGTH_SHORT).show()
+                } catch (failure: Exception) {
+                    Toast.makeText(
+                        context,
+                        "日志导出失败：${failure.message ?: "未知错误"}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } finally {
+                    exportingLogs = false
+                }
+            }
+        }
+    }
     var anonymousMode by remember { mutableStateOf(false) }
     var showLogin by remember { mutableStateOf(false) }
     var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
@@ -758,6 +789,49 @@ fun MineScreen(
                 }
             }
             item {
+                PiliPlusCard(
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !exportingLogs) {
+                        logExportLauncher.launch("PiliPlus-MIUIX-logs.txt")
+                    },
+                    contentPadding = 14.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                if (exportingLogs) "正在导出应用日志…" else "导出应用日志（临时）",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                "通过 Root 读取本应用日志，保存为 TXT",
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        if (exportingLogs) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
                 PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
@@ -896,5 +970,39 @@ private fun MineStat(title: String, value: String, onClick: () -> Unit) {
     ) {
         Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
         Text(title, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    }
+}
+
+private fun collectPiliPlusAppLogs(): String {
+    val uid = android.os.Process.myUid()
+    val command = "logcat -d -b all -v threadtime --uid=$uid"
+    val process = ProcessBuilder("su", "-c", command)
+        .redirectErrorStream(true)
+        .start()
+    val raw = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val exitCode = process.waitFor()
+    if (exitCode != 0) {
+        throw IllegalStateException(raw.takeLast(1200).ifBlank { "Root 日志读取失败（exit=$exitCode）" })
+    }
+    if (raw.isBlank()) {
+        throw IllegalStateException("没有读取到应用日志，请先复现一次问题再导出")
+    }
+    val redacted = raw
+        .replace(
+            Regex("(?i)(SESSDATA|bili_jct|DedeUserID|access_token|refresh_token|access_key|csrf|cookie)\\s*[=:]\\s*[^\\s&;,]+"),
+            "$1=<已遮挡>",
+        )
+        .replace(
+            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
+            "$1<已遮挡>",
+        )
+    return buildString {
+        appendLine("PiliPlus MIUIX application log")
+        appendLine("UID: $uid")
+        appendLine("Captured: ${java.time.Instant.now()}")
+        appendLine("Buffers: all; filtered to this app UID")
+        appendLine("Sensitive values are redacted where recognized.")
+        appendLine("--------------------------------------------------")
+        append(redacted)
     }
 }
