@@ -62,6 +62,7 @@ import androidx.compose.material3.TextButton
 import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import dev.sukihoshino.piliplus.miuix.data.BiliUser
 import dev.sukihoshino.piliplus.miuix.data.BilibiliHomeRepository
+import dev.sukihoshino.piliplus.miuix.data.BilibiliMineRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -338,7 +339,7 @@ fun HomeScreen(
                     searchError = null
                     searchResults = emptyList()
                     try {
-                        searchResults = BilibiliHomeRepository.searchVideos(query)
+                        searchResults = BilibiliHomeRepository.searchVideos(query, BilibiliMineRepository.storedCookie(context))
                         if (searchResults.isEmpty()) searchError = "没有找到相关视频"
                     } catch (failure: Exception) {
                         searchError = failure.message ?: "搜索失败，请稍后重试"
