@@ -339,7 +339,7 @@ fun HomeScreen(
                     if (searchLoading) {
                         androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
                     }
-                    searchError?.let { Text(it, color = MiuixTheme.colorScheme.error, fontSize = 12.sp) }
+                    searchError?.let { Text(it, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp) }
                     if (searchResults.isNotEmpty()) {
                         LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(searchResults, key = { it.aid }) { result ->
