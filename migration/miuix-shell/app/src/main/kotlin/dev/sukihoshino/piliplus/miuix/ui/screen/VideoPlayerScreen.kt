@@ -67,6 +67,20 @@ fun VideoPlayerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var useMedia3Fallback by remember(video.aid, video.bvid) { mutableStateOf(false) }
+    if (useMedia3Fallback) {
+        Media3VideoPlayerScreen(video, onBack, modifier)
+    } else {
+        MpvVideoPlayerScreen(video, onBack, modifier, onFallback = { useMedia3Fallback = true })
+    }
+}
+
+@Composable
+private fun Media3VideoPlayerScreen(
+    video: HomeVideo,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var loading by remember(video.aid, video.bvid) { mutableStateOf(true) }
     var error by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
