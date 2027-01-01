@@ -53,6 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import dev.sukihoshino.piliplus.miuix.data.BiliUser
 import dev.sukihoshino.piliplus.miuix.data.BilibiliHomeRepository
@@ -82,6 +86,9 @@ fun HomeScreen(
     var refreshIndex by remember { mutableStateOf(videos.size) }
     var lastAutoLoadIndex by remember { mutableStateOf(-1) }
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
+    var searchDialogVisible by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
     val gridState = rememberLazyGridState()
@@ -279,7 +286,7 @@ fun HomeScreen(
     }
     if (pullDistance > 0f || refreshing) {
         Box(
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = searchBarContentHeight + with(androidx.compose.ui.platform.LocalDensity.current) { pullDistance.toDp() })
                 .size(40.dp).background(MiuixTheme.colorScheme.surfaceContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -307,14 +314,43 @@ fun HomeScreen(
         enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
     ) {
-        HomeHeader(onOpenMine = onOpenMine)
+        HomeHeader(onOpenMine = onOpenMine, onOpenSearch = { searchDialogVisible = true })
+    }
+    if (searchDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { searchDialogVisible = false },
+            title = { Text("搜索哔哩哔哩") },
+            text = {
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)).padding(14.dp)) {
+                            if (searchQuery.isBlank()) Text("输入视频、番剧或 UP 主", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            inner()
+                        }
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val query = searchQuery.trim()
+                    if (query.isNotEmpty()) {
+                        uriHandler.openUri("https://search.bilibili.com/all?keyword=" + java.net.URLEncoder.encode(query, "UTF-8"))
+                        searchDialogVisible = false
+                    }
+                }) { Text("搜索") }
+            },
+            dismissButton = { TextButton(onClick = { searchDialogVisible = false }) { Text("取消") } },
+        )
     }
     }
     }
 }
 
 @Composable
-private fun HomeHeader(onOpenMine: () -> Unit) {
+private fun HomeHeader(onOpenMine: () -> Unit, onOpenSearch: () -> Unit) {
     val context = LocalContext.current
     var loggedUser by remember { mutableStateOf<BiliUser?>(null) }
     LaunchedEffect(Unit) { loggedUser = BilibiliLoginRepository.currentUser(context) }
@@ -324,7 +360,7 @@ private fun HomeHeader(onOpenMine: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PiliPlusCard(
-            modifier = Modifier.weight(1f).height(48.dp),
+            modifier = Modifier.weight(1f).height(48.dp).clickable(onClick = onOpenSearch),
             contentPadding = 12.dp,
             colors = CardDefaults.defaultColors(
                 color = MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
