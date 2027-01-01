@@ -3,6 +3,7 @@ package dev.sukihoshino.piliplus.miuix.ui.screen
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,12 +53,10 @@ fun MpvVideoPlayerScreen(
     video: HomeVideo,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onFallback: () -> Unit,
 ) {
     val context = LocalContext.current
-    val player = remember(video.aid, video.bvid) { runCatching { MpvPlayer() }.getOrNull() }
+    val player = remember(video.aid, video.bvid) { runCatching { MpvPlayer() }.onFailure { Log.e("PiliPlus-MPV", "MPV 初始化失败 aid=${video.aid} bvid=${video.bvid}", it) }.getOrNull() }
     if (player == null) {
-        LaunchedEffect(video.aid, video.bvid) { onFallback() }
         Box(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Color.White)
         }
@@ -107,6 +106,7 @@ fun MpvVideoPlayerScreen(
                 context, video.aid, video.bvid, selectedCid, selectedQuality, selectedAudioQuality
             )
             currentSource = source
+            Log.i("PiliPlus-MPV", "播放源已获取 aid=${video.aid} cid=$selectedCid quality=${source.quality} audio=${source.audioQualityId} videoHost=${runCatching { java.net.URL(source.url).host }.getOrDefault("unknown")} audioHost=${source.audioUrl?.let { runCatching { java.net.URL(it).host }.getOrDefault("unknown") } ?: "none"}")
             qualityOptions = source.videoQualities
             audioOptions = source.audioQualities
             player.open(source.url, source.audioUrl, source.requestHeaders)
@@ -117,7 +117,7 @@ fun MpvVideoPlayerScreen(
             throw cancelled
         } catch (failure: Exception) {
             errorMessage = failure.message ?: "MPV 播放地址加载失败"
-            onFallback()
+            Log.e("PiliPlus-MPV", "播放地址获取/打开失败 aid=${video.aid} cid=$selectedCid quality=$selectedQuality", failure)
         } finally {
             loading = false
         }
@@ -144,16 +144,18 @@ fun MpvVideoPlayerScreen(
                             context, video.aid, video.bvid, selectedCid, quality, selectedAudioQuality
                         )
                         currentSource = refreshed
+                        Log.w("PiliPlus-MPV", "MPV 播放错误，刷新播放源 attempt=${retryAttempts} aid=${video.aid} cid=$selectedCid reason=$mpvFailure")
                         player.open(refreshed.url, refreshed.audioUrl, refreshed.requestHeaders)
                         errorMessage = null
                     } catch (failure: Exception) {
                         errorMessage = "MPV 地址刷新失败：" + (failure.message ?: mpvFailure)
+                        Log.e("PiliPlus-MPV", "播放源刷新失败 aid=${video.aid} cid=$selectedCid", failure)
                     } finally {
                         loading = false
                     }
                 } else {
                     errorMessage = "MPV 播放失败：" + mpvFailure
-                    onFallback()
+                    Log.e("PiliPlus-MPV", "MPV 播放失败 aid=${video.aid} cid=$selectedCid：$mpvFailure")
                 }
             }
             if (!isPaused && positionSeconds > 0.0 &&
@@ -199,7 +201,7 @@ fun MpvVideoPlayerScreen(
                                 runCatching { player.attachSurface(outputSurface!!, width, height) }
                                     .onFailure {
                                         errorMessage = it.message ?: "MPV Surface 连接失败"
-                                        onFallback()
+                                        Log.e("PiliPlus-MPV", "Surface 连接失败 aid=${video.aid}", it)
                                     }
                             }
                             override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
