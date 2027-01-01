@@ -6,6 +6,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.net.URL
+import java.security.MessageDigest
+import org.json.JSONObject
+import org.json.JSONArray
 
 data class HomeVideo(
     val aid: Long,
@@ -99,6 +102,82 @@ object BilibiliHomeRepository {
         else -> value.toString()
     }
 
+
+
+    suspend fun searchVideos(keyword: String, page: Int = 1): List<HomeVideo> = withContext(Dispatchers.IO) {
+        require(keyword.isNotBlank()) { "请输入搜索关键词" }
+        val headers = mapOf(
+            "User-Agent" to "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+            "Referer" to "https://www.bilibili.com/",
+            "Accept" to "application/json",
+        )
+        fun request(url: String): JSONObject {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 18_000
+                headers.forEach { (key, value) -> setRequestProperty(key, value) }
+            }
+            try {
+                val status = connection.responseCode
+                val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) error("搜索请求失败：HTTP $status")
+                val root = JSONObject(body)
+                val code = root.optInt("code", -1)
+                if (code != 0) error(root.optString("message").ifBlank { "搜索接口错误（$code）" })
+                root
+            } finally { connection.disconnect() }
+        }
+        val nav = request("https://api.bilibili.com/x/web-interface/nav").optJSONObject("data")
+            ?: error("无法获取 WBI 密钥")
+        val wbi = nav.optJSONObject("wbi_img") ?: error("WBI 密钥缺失")
+        val img = wbi.optString("img_url").substringAfterLast('/').substringBeforeLast('.')
+        val sub = wbi.optString("sub_url").substringAfterLast('/').substringBeforeLast('.')
+        val original = img + sub
+        val mixin = intArrayOf(46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13)
+        if (img.length < 32 || sub.length < 32) error("WBI 密钥格式异常")
+        val key = buildString(32) { mixin.forEach { append(original[it]) } }
+        val params = sortedMapOf(
+            "keyword" to keyword,
+            "page" to page.toString(),
+            "page_size" to "20",
+            "search_type" to "video",
+            "web_location" to "1430654",
+            "wts" to (System.currentTimeMillis() / 1000L).toString(),
+        )
+        val signed = params.entries.joinToString("&") { (k, v) ->
+            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v.replace(Regex("[!'()*]"), ""), "UTF-8").replace("+", "%20")}"
+        }
+        val digest = MessageDigest.getInstance("MD5").digest((signed + key).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val root = request("https://api.bilibili.com/x/web-interface/wbi/search/type?$signed&w_rid=$digest")
+        val data = root.optJSONObject("data") ?: error("搜索结果为空")
+        val list = data.optJSONArray("result") ?: JSONArray()
+        buildList {
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: continue
+                val aid = item.optLong("aid")
+                val title = item.optString("title").replace(Regex("<[^>]+>"), "").trim()
+                val cover = item.optString("pic")
+                if (aid <= 0L || title.isBlank() || cover.isBlank()) continue
+                val owner = item.optJSONObject("owner")
+                val stat = item.optJSONObject("stat")
+                add(HomeVideo(
+                    aid = aid,
+                    bvid = item.optString("bvid"),
+                    cid = 0L,
+                    title = title,
+                    cover = cover.replace("http://", "https://"),
+                    author = owner?.optString("name").orEmpty(),
+                    authorId = owner?.optLong("mid") ?: 0L,
+                    durationSeconds = parseDuration(item.optString("duration")),
+                    views = compactCount(stat?.optLong("view") ?: 0L),
+                    danmaku = compactCount(stat?.optLong("danmaku") ?: 0L),
+                ))
+            }
+        }
+    }
 
     suspend fun loadRecommendations(index: Int = 0): List<HomeVideo> = withContext(Dispatchers.IO) {
         val params = linkedMapOf(
