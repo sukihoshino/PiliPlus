@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -137,6 +139,32 @@ fun MineScreen(
     val backProgress = remember { Animatable(0f) }
     var backGestureActive by remember { mutableStateOf(false) }
     var backSwipeDirection by remember { mutableStateOf(1f) }
+    val sectionListState = rememberLazyListState()
+    val profileListState = rememberLazyListState()
+
+    LaunchedEffect(activeSection, hasMore, loading, entries.size) {
+        if (activeSection == null || !hasMore || loading) return@LaunchedEffect
+        snapshotFlow {
+            val info = sectionListState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last to info.totalItemsCount
+        }.collect { (last, total) ->
+            if (total > 0 && last >= total - 3 && hasMore && !loading) page++
+        }
+    }
+
+    LaunchedEffect(selectedProfileMid, profileRelationSection, profileRelationHasMore, profileHasMore, profileLoading) {
+        if (selectedProfileMid == null || profileLoading) return@LaunchedEffect
+        snapshotFlow {
+            val info = profileListState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
+        }.collect { (last, total) ->
+            if (total > 0 && last >= total - 3 && !profileLoading) {
+                if (profileRelationSection == null && profileHasMore) profilePage++
+                else if (profileRelationSection != null && profileRelationHasMore) profileRelationPage++
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         loggedUser = BilibiliLoginRepository.currentUser(context)
@@ -411,6 +439,7 @@ fun MineScreen(
         )
     } else if (selectedProfileMid != null) {
         LazyColumn(
+            state = profileListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = PiliPlusUiTokens.PageHorizontalPadding,
@@ -538,6 +567,7 @@ fun MineScreen(
     } else if (activeSection != null) {
         val title = if (folderId != null) folderTitle else activeSection!!.title
         LazyColumn(
+            state = sectionListState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = PiliPlusUiTokens.PageHorizontalPadding,
