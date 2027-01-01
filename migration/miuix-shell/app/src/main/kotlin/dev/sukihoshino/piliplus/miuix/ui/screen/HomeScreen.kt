@@ -1,5 +1,6 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -56,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import dev.sukihoshino.piliplus.miuix.data.BilibiliLoginRepository
 import dev.sukihoshino.piliplus.miuix.data.BiliUser
@@ -87,7 +88,7 @@ fun HomeScreen(
     var refreshIndex by remember { mutableStateOf(videos.size) }
     var lastAutoLoadIndex by remember { mutableStateOf(-1) }
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
-    var searchDialogVisible by remember { mutableStateOf(false) }
+    var searchPageVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<HomeVideo>>(emptyList()) }
     var searchLoading by remember { mutableStateOf(false) }
@@ -187,6 +188,8 @@ fun HomeScreen(
             }
         }
     }
+
+    BackHandler(enabled = searchPageVisible) { searchPageVisible = false }
 
     LaunchedEffect(selectedVideo != null) {
         onPlayerVisibilityChanged(selectedVideo != null)
@@ -317,82 +320,106 @@ fun HomeScreen(
         enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
     ) {
-        HomeHeader(onOpenMine = onOpenMine, onOpenSearch = { searchDialogVisible = true })
+        HomeHeader(onOpenMine = onOpenMine, onOpenSearch = { searchPageVisible = true })
     }
-    if (searchDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { searchDialogVisible = false },
-            title = { Text("搜索哔哩哔哩") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        decorationBox = { inner ->
-                            Box(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)).padding(14.dp)) {
-                                if (searchQuery.isBlank()) Text("输入视频关键词", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                inner()
-                            }
-                        },
-                    )
-                    if (searchLoading) {
-                        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-                    }
-                    searchError?.let { Text(it, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp) }
-                    if (searchResults.isNotEmpty()) {
-                        LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(searchResults, key = { it.aid }) { result ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        selectedVideo = result
-                                        searchDialogVisible = false
-                                    }.padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    AsyncImage(
-                                        model = result.cover,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(width = 104.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)),
-                                        contentScale = ContentScale.Crop,
-                                    )
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(result.title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 2)
-                                        Text(result.author, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                    }
-                                }
-                            }
-                        }
-                    } else if (!searchLoading && searchError == null) {
-                        Text("输入关键词后点击搜索", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    if (searchPageVisible) {
+        SearchPage(
+            modifier = Modifier.fillMaxSize(),
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            results = searchResults,
+            loading = searchLoading,
+            error = searchError,
+            onBack = { searchPageVisible = false },
+            onSearch = {
+                val query = searchQuery.trim()
+                if (query.isNotEmpty()) scope.launch {
+                    searchLoading = true
+                    searchError = null
+                    searchResults = emptyList()
+                    try {
+                        searchResults = BilibiliHomeRepository.searchVideos(query)
+                        if (searchResults.isEmpty()) searchError = "没有找到相关视频"
+                    } catch (failure: Exception) {
+                        searchError = failure.message ?: "搜索失败，请稍后重试"
+                    } finally {
+                        searchLoading = false
                     }
                 }
             },
-            confirmButton = {
-                TextButton(enabled = !searchLoading, onClick = {
-                    val query = searchQuery.trim()
-                    if (query.isNotEmpty()) {
-                        scope.launch {
-                            searchLoading = true
-                            searchError = null
-                            searchResults = emptyList()
-                            try {
-                                searchResults = BilibiliHomeRepository.searchVideos(query)
-                                if (searchResults.isEmpty()) searchError = "没有找到相关视频"
-                            } catch (failure: Exception) {
-                                searchError = failure.message ?: "搜索失败，请稍后重试"
-                            } finally {
-                                searchLoading = false
-                            }
-                        }
-                    }
-                }) { Text("搜索") }
-            },
-            dismissButton = { TextButton(onClick = { searchDialogVisible = false }) { Text("取消") } },
+            onSelectVideo = { selectedVideo = it; searchPageVisible = false },
         )
+    }}
     }
     }
+}
+
+@Composable
+private fun SearchPage(
+    modifier: Modifier,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    results: List<HomeVideo>,
+    loading: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onSearch: () -> Unit,
+    onSelectVideo: (HomeVideo) -> Unit,
+) {
+    Column(
+        modifier = modifier.fillMaxSize().background(MiuixTheme.colorScheme.background).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", modifier = Modifier.clickable(onClick = onBack).padding(8.dp), tint = MiuixTheme.colorScheme.onSurface)
+            Text("搜索", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (query.isBlank()) Text("输入视频关键词", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        inner()
+                    }
+                },
+            )
+            TextButton(enabled = !loading && query.isNotBlank(), onClick = onSearch) { Text("搜索") }
+        }
+        if (loading) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+        error?.let { Text(it, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp) }
+        if (results.isEmpty() && !loading && error == null) Text("搜索视频内容", color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(results, key = { it.aid }) { result ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { onSelectVideo(result) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AsyncImage(
+                        model = result.cover,
+                        contentDescription = null,
+                        modifier = Modifier.size(width = 120.dp, height = 76.dp).clip(RoundedCornerShape(9.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(result.title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 2)
+                        Text(result.author, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                }
+            }
+        }
     }
 }
 
