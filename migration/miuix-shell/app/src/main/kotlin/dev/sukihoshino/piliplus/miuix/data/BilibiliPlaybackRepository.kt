@@ -1,6 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.data
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -57,7 +58,7 @@ object BilibiliPlaybackRepository {
                 "cid" to resolvedCid.toString(),
                 "qn" to requestedQuality.toString(),
                 // Preserve request flags used by PiliPlus' web playback flow.
-                "fnval" to "4048",
+                "fnval" to if (requestedQuality <= 32) "0" else "4048",
                 "fnver" to "0",
                 "fourk" to if (requestedQuality >= 80) "1" else "0",
                 "gaia_source" to "pre-load",
@@ -78,7 +79,10 @@ object BilibiliPlaybackRepository {
                 "https://api.bilibili.com/x/player/wbi/playurl?$query&w_rid=$signature",
             )
             if (response.optInt("code", -1) != 0) {
-                error(response.optString("message").ifBlank { "游客播放暂不可用，请稍后重试" })
+                val code = response.optInt("code", -1)
+                val message = response.optString("message").ifBlank { "游客播放暂不可用，请稍后重试" }
+                Log.e("PiliPlus-MPV", "playurl API rejected aid=$aid cid=$resolvedCid qn=$requestedQuality code=$code message=$message")
+                error("播放接口错误（$code）：$message")
             }
             val data = response.optJSONObject("data") ?: error("播放接口未返回数据")
             val durl = data.optJSONArray("durl")
@@ -131,7 +135,8 @@ object BilibiliPlaybackRepository {
                     (0 until backups.length()).map { backups.optString(it) }.filter { it.isNotBlank() }
             }.orEmpty()
             if (source.isBlank() && videoUrl.isBlank()) {
-                error("Bilibili 未返回可播放地址（游客模式可能受清晰度或版权限制）")
+                Log.e("PiliPlus-MPV", "playurl returned no stream aid=$aid cid=$resolvedCid qn=$requestedQuality dashVideoCount=" + (dashVideos?.length() ?: 0) + " dashAudioCount=" + (dashAudios?.length() ?: 0) + " hasDurl=" + (durl != null))
+                error("Bilibili 未返回可播放地址（可能受清晰度、登录状态或版权限制）")
             }
             val backupVideoUrls = if (videoUrl.isBlank() && source.isNotBlank()) {
                 firstSegment?.optJSONArray("backup_url")?.let { array ->
