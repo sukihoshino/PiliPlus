@@ -11,6 +11,7 @@
 
 #define LOG_TAG "PiliPlus-MPV"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 namespace {
 constexpr int MPV_FORMAT_INT64 = 4;
@@ -164,13 +165,14 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeOpen(JNIEnv* en
     const std::string video = jstring_to_std(env, videoUrl);
     const std::string audio = jstring_to_std(env, audioUrl);
     const std::string headerFields = jstring_to_std(env, headers);
-    if (video.empty()) return JNI_FALSE;
+    if (video.empty()) { LOGE("nativeOpen rejected: empty video URL"); return JNI_FALSE; }
+    LOGI("nativeOpen requested: video_url_length=%zu audio_url_length=%zu headers_length=%zu", video.size(), audio.size(), headerFields.size());
     if (!headerFields.empty()) g_api.set_property_string(player->context, "http-header-fields", headerFields.c_str());
     const char* loadArgs[] = {"loadfile", video.c_str(), "replace", nullptr};
     const int result = g_api.command(player->context, loadArgs);
     if (result < 0) {
         const char* message = g_api.error_string(result);
-        LOGE("mpv loadfile failed: %s", message == nullptr ? "unknown" : message);
+        LOGE("mpv loadfile command failed: code=%d message=%s", result, message == nullptr ? "unknown" : message);
         return JNI_FALSE;
     }
     player->pendingAudioUrl = audio;
@@ -230,13 +232,22 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativePollError(JNIEn
             player->pendingAudioUrl.clear();
             const char* audioArgs[] = {"audio-add", audio.c_str(), "select", nullptr};
             const int audioResult = g_api.command(player->context, audioArgs);
-            if (audioResult < 0) LOGE("mpv audio-add after file-loaded failed: %d", audioResult);
+            if (audioResult < 0) {
+                const char* message = g_api.error_string(audioResult);
+                LOGE("mpv audio-add after file-loaded failed: code=%d message=%s", audioResult, message == nullptr ? "unknown" : message);
+            } else {
+                LOGI("mpv external audio track added successfully");
+            }
         }
+        if (event->event_id != 0) LOGI("libmpv event: id=%d error=%d", event->event_id, event->error);
         if (event->event_id == MPV_EVENT_END_FILE && event->data != nullptr) {
             auto* end = static_cast<MpvEventEndFile*>(event->data);
             if (end->reason == MPV_END_FILE_REASON_ERROR) {
                 const char* message = g_api.error_string(end->error);
-                return env->NewStringUTF(message == nullptr ? "MPV playback error" : message);
+                char detail[512];
+                snprintf(detail, sizeof(detail), "reason=%d error=%d message=%s", end->reason, end->error, message == nullptr ? "unknown" : message);
+                LOGE("MPV end-file failure: %s", detail);
+                return env->NewStringUTF(detail);
             }
         }
     }
