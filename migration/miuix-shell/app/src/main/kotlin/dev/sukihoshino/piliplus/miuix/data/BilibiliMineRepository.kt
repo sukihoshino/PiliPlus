@@ -187,21 +187,37 @@ object BilibiliMineRepository {
         val items = buildList {
             for (i in 0 until itemsJson.length()) {
                 val item = itemsJson.optJSONObject(i) ?: continue
-                val modules = item.optJSONObject("modules") ?: continue
-                val author = modules.optJSONObject("module_author")
-                val dynamic = modules.optJSONObject("module_dynamic")
+                val modules = item.optJSONObject("modules")
+                val author = modules?.optJSONObject("module_author")
+                val dynamic = modules?.optJSONObject("module_dynamic")
                 val major = dynamic?.optJSONObject("major")
                 val archive = major?.optJSONObject("archive")
+                val draw = major?.optJSONObject("draw")
+                val article = major?.optJSONObject("article")
+                val opus = major?.optJSONObject("opus")
                 val desc = dynamic?.optJSONObject("desc")?.optString("text").orEmpty()
-                val title = archive?.optString("title").orEmpty()
-                    .ifBlank { desc.ifBlank { "动态内容" } }
+                val majorTitle = archive?.optString("title").orEmpty()
+                    .ifBlank { article?.optString("title").orEmpty() }
+                    .ifBlank { major?.optJSONObject("common")?.optString("title").orEmpty() }
+                val title = majorTitle.ifBlank { desc.ifBlank {
+                    when (item.optString("type")) {
+                        "DYNAMIC_TYPE_DRAW" -> "图片动态"
+                        "DYNAMIC_TYPE_WORD" -> "文字动态"
+                        "DYNAMIC_TYPE_ARTICLE" -> "专栏动态"
+                        "DYNAMIC_TYPE_LIVE_RCMD" -> "直播动态"
+                        "DYNAMIC_TYPE_MUSIC" -> "音乐动态"
+                        else -> "动态内容"
+                    }
+                } }
                 val bvid = archive?.optString("bvid").orEmpty()
                 val aid = archive?.optLong("aid") ?: 0L
+                val drawCover = draw?.optJSONArray("items")?.optJSONObject(0)?.optString("src").orEmpty()
+                val articleCover = article?.optJSONArray("covers")?.optString(0).orEmpty()
+                val opusCover = opus?.optJSONArray("pics")?.optJSONObject(0)?.optString("url").orEmpty()
                 val cover = archive?.optString("cover").orEmpty()
-                    .ifBlank {
-                        major?.optJSONObject("draw")?.optJSONArray("items")
-                            ?.optJSONObject(0)?.optString("src").orEmpty()
-                    }
+                    .ifBlank { drawCover }
+                    .ifBlank { articleCover }
+                    .ifBlank { opusCover }
                 val userName = author?.optString("name").orEmpty()
                 add(MineEntry(
                     id = item.optString("id_str").ifBlank { "dynamic-$i-" + item.optString("type") },
