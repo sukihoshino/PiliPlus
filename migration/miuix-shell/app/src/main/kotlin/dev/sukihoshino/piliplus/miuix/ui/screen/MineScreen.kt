@@ -29,8 +29,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Message
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
@@ -722,12 +720,6 @@ fun MineScreen(
                         if (anonymousMode) "退出无痕模式" else "无痕模式",
                     ) { anonymousMode = !anonymousMode }
                     MineHeaderAction(Icons.Rounded.SwapHoriz, "切换账号") { showLogin = true }
-                    MineHeaderAction(
-                        if (uiMode == AppUiMode.Miuix) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        if (uiMode == AppUiMode.Miuix) "切换浅色模式" else "切换暗色模式",
-                    ) {
-                        onUiModeChange(if (uiMode == AppUiMode.Miuix) AppUiMode.Material else AppUiMode.Miuix)
-                    }
                     MineHeaderAction(Icons.Rounded.Settings, "设置", onOpenSettings)
                 }
             }
