@@ -130,7 +130,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(J
     if (result < 0) {
         const char* message = g_api.error_string(result);
         LOGE("MPV surface attach failed: %s", message == nullptr ? "unknown" : message);
-        detach_surface(env, player);
+        detach_surface(player);
         return JNI_FALSE;
     }
     return JNI_TRUE;
@@ -150,7 +150,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeDetachSurface(J
     auto* player = from_handle(handle);
     if (player == nullptr) return;
     std::lock_guard<std::mutex> guard(player->mutex);
-    detach_surface(env, player);
+    detach_surface(player);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -241,7 +241,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeRelease(JNIEnv*
     if (player == nullptr) return;
     {
         std::lock_guard<std::mutex> guard(player->mutex);
-        detach_surface(env, player);
+        detach_surface(player);
         if (player->context != nullptr) {
             g_api.terminate_destroy(player->context);
             player->context = nullptr;
