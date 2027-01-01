@@ -1,5 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
 #include <dlfcn.h>
 #include <cstdint>
 #include <mutex>
@@ -32,7 +34,7 @@ struct MpvApi {
 };
 MpvApi g_api;
 std::mutex g_api_mutex;
-struct PlayerHandle { void* context = nullptr; jobject surface = nullptr; std::mutex mutex; };
+struct PlayerHandle { void* context = nullptr; ANativeWindow* window = nullptr; std::mutex mutex; };
 
 template <typename T> bool load_symbol(T& target, const char* name) {
     target = reinterpret_cast<T>(dlsym(g_api.library, name));
@@ -67,11 +69,10 @@ std::string jstring_to_std(JNIEnv* env, jstring value) {
 PlayerHandle* from_handle(jlong value) { return reinterpret_cast<PlayerHandle*>(static_cast<intptr_t>(value)); }
 void detach_surface(JNIEnv* env, PlayerHandle* player) {
     if (player == nullptr || player->context == nullptr) return;
-    g_api.set_option_string(player->context, "vo", "null");
-    g_api.set_option_string(player->context, "wid", "0");
-    if (player->surface != nullptr) {
-        env->DeleteGlobalRef(player->surface);
-        player->surface = nullptr;
+    g_api.set_property_string(player->context, "wid", "0");
+    if (player->window != nullptr) {
+        ANativeWindow_release(player->window);
+        player->window = nullptr;
     }
 }
 } // namespace
@@ -93,7 +94,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeCreate(JNIEnv*,
     player->context = g_api.create();
     if (player->context == nullptr) { delete player; return 0; }
     const std::pair<const char*, const char*> options[] = {
-        {"config", "no"}, {"terminal", "no"}, {"vo", "null"}, {"hwdec", "auto-safe"},
+        {"config", "no"}, {"terminal", "no"}, {"vo", "gpu"}, {"hwdec", "auto-safe"},
         {"vid", "auto"}, {"opengl-es", "yes"}, {"force-window", "yes"}, {"gpu-context", "android"},
         {"sub-auto", "fuzzy"}, {"sub-use-margins", "no"}, {"sub-font-provider", "none"},
         {"sub-scale-with-window", "yes"}, {"hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1"},
@@ -121,13 +122,13 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(J
     std::lock_guard<std::mutex> guard(player->mutex);
     detach_surface(env, player);
     player->surface = env->NewGlobalRef(surface);
-    if (player->surface == nullptr) return JNI_FALSE;
+    player->window = ANativeWindow_fromSurface(env, surface);
+    if (player->window == nullptr) return JNI_FALSE;
     std::ostringstream wid;
-    wid << reinterpret_cast<intptr_t>(player->surface);
+    wid << reinterpret_cast<intptr_t>(player->window);
     const std::string size = std::to_string(width) + "x" + std::to_string(height);
-    int result = g_api.set_option_string(player->context, "android-surface-size", size.c_str());
-    if (result >= 0) result = g_api.set_option_string(player->context, "wid", wid.str().c_str());
-    if (result >= 0) result = g_api.set_option_string(player->context, "vo", "gpu");
+    int result = g_api.set_property_string(player->context, "android-surface-size", size.c_str());
+    if (result >= 0) result = g_api.set_property_string(player->context, "wid", wid.str().c_str());
     if (result < 0) {
         const char* message = g_api.error_string(result);
         LOGE("MPV surface attach failed: %s", message == nullptr ? "unknown" : message);
@@ -143,7 +144,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeResizeSurface(J
     if (player == nullptr || player->context == nullptr) return;
     std::lock_guard<std::mutex> guard(player->mutex);
     const std::string size = std::to_string(width) + "x" + std::to_string(height);
-    g_api.set_option_string(player->context, "android-surface-size", size.c_str());
+    g_api.set_property_string(player->context, "android-surface-size", size.c_str());
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -163,7 +164,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeOpen(JNIEnv* en
     const std::string audio = jstring_to_std(env, audioUrl);
     const std::string headerFields = jstring_to_std(env, headers);
     if (video.empty()) return JNI_FALSE;
-    if (!headerFields.empty()) g_api.set_option_string(player->context, "http-header-fields", headerFields.c_str());
+    if (!headerFields.empty()) g_api.set_property_string(player->context, "http-header-fields", headerFields.c_str());
     const char* loadArgs[] = {"loadfile", video.c_str(), "replace", nullptr};
     const int result = g_api.command(player->context, loadArgs);
     if (result < 0) {
