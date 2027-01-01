@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -106,6 +107,26 @@ fun MineScreen(
 
     LaunchedEffect(Unit) {
         loggedUser = BilibiliLoginRepository.currentUser(context)
+    }
+
+    BackHandler(enabled = activeSection != null || selectedVideo != null || showLogin) {
+        when {
+            showLogin -> showLogin = false
+            selectedVideo != null -> selectedVideo = null
+            folderId != null -> {
+                folderId = null
+                folderTitle = ""
+                folderType = 0
+                entries = emptyList()
+                page = 1
+                reloadKey++
+            }
+            activeSection != null -> {
+                activeSection = null
+                entries = emptyList()
+                page = 1
+            }
+        }
     }
 
     LaunchedEffect(selectedVideo != null, showLogin) {
@@ -201,6 +222,8 @@ fun MineScreen(
                 views = "",
                 danmaku = "",
             )
+        } else if (entry.isUser && entry.userMid > 0L) {
+            Toast.makeText(context, "用户 UID：${entry.userMid}", Toast.LENGTH_SHORT).show()
         } else if (entry.localPath.isNotBlank()) {
             Toast.makeText(context, "本地缓存文件：${entry.localPath}", Toast.LENGTH_SHORT).show()
         }
@@ -305,6 +328,9 @@ fun MineScreen(
                                 MineSection.History -> "暂无观看记录"
                                 MineSection.Later -> "稍后再看列表为空"
                                 MineSection.Subscriptions -> "暂无订阅"
+                                MineSection.Dynamic -> "暂时没有动态"
+                                MineSection.Following -> "暂时没有关注用户"
+                                MineSection.Followers -> "暂时没有粉丝"
                                 null -> "暂无内容"
                             },
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -447,9 +473,9 @@ fun MineScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        MineStat("动态", loggedUser?.dynamicCount?.toString() ?: "--") { Toast.makeText(context, "动态功能正在迁移中", Toast.LENGTH_SHORT).show() }
-                        MineStat("关注", loggedUser?.following?.toString() ?: "--") { Toast.makeText(context, "关注功能正在迁移中", Toast.LENGTH_SHORT).show() }
-                        MineStat("粉丝", loggedUser?.follower?.toString() ?: "--") { Toast.makeText(context, "粉丝功能正在迁移中", Toast.LENGTH_SHORT).show() }
+                        MineStat("动态", loggedUser?.dynamicCount?.toString() ?: "--") { openSection(MineSection.Dynamic) }
+                        MineStat("关注", loggedUser?.following?.toString() ?: "--") { openSection(MineSection.Following) }
+                        MineStat("粉丝", loggedUser?.follower?.toString() ?: "--") { openSection(MineSection.Followers) }
                     }
                 }
             }

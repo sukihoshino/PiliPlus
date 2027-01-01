@@ -155,7 +155,7 @@ fun VideoPlayerScreen(
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()
                 val code = httpError?.responseCode
-                if (code == 403 && refreshAttempts < 2) {
+                if (code == 403 && refreshAttempts < 3) {
                     val attempt = refreshAttempts
                     refreshAttempts += 1
                     val resumePosition = exoPlayer.currentPosition

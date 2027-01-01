@@ -18,6 +18,9 @@ enum class MineSection(val title: String) {
     History("观看记录"),
     Later("稍后再看"),
     Subscriptions("我的订阅"),
+    Dynamic("我的动态"),
+    Following("我的关注"),
+    Followers("我的粉丝"),
 }
 
 data class MineEntry(
@@ -32,6 +35,8 @@ data class MineEntry(
     val folderType: Int = 0,
     val isFolder: Boolean = false,
     val localPath: String = "",
+    val userMid: Long = 0L,
+    val isUser: Boolean = false,
 )
 
 data class MinePageResult(
@@ -80,6 +85,9 @@ object BilibiliMineRepository {
             } else {
                 loadFavoriteVideos(context, folderId, page)
             }
+            MineSection.Following -> loadRelations(context, mid, page, followers = false)
+            MineSection.Followers -> loadRelations(context, mid, page, followers = true)
+            MineSection.Dynamic -> loadDynamics(context, mid, page)
         }
     }
 
@@ -104,6 +112,96 @@ object BilibiliMineRepository {
             }.getOrDefault(emptyList())
         }.distinctBy { it.localPath }.sortedByDescending { File(it.localPath).lastModified() }
         return MinePageResult(entries, false)
+    }
+
+    private suspend fun loadRelations(
+        context: Context,
+        mid: Long,
+        page: Int,
+        followers: Boolean,
+    ): MinePageResult {
+        require(mid > 0L) { "无法读取账号 UID，请重新登录" }
+        val endpoint = if (followers) "followers" else "followings"
+        val data = getData(
+            "https://api.bilibili.com/x/relation/$endpoint",
+            mapOf("vmid" to mid.toString(), "pn" to page.toString(), "ps" to "50", "order" to "desc"),
+            storedCookie(context),
+        )
+        val list = data.optJSONArray("list") ?: JSONArray()
+        val items = buildList {
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: continue
+                val userMid = item.optLong("mid")
+                if (userMid <= 0L) continue
+                add(MineEntry(
+                    id = "user-$userMid",
+                    title = item.optString("uname").ifBlank { "Bilibili 用户" },
+                    cover = secureUrl(item.optString("face")),
+                    subtitle = item.optString("sign").ifBlank {
+                        if (followers) "关注了你" else "已关注"
+                    },
+                    userMid = userMid,
+                    isUser = true,
+                ))
+            }
+        }
+        val total = data.optInt("total", 0)
+        return MinePageResult(items, page * 50 < total && items.isNotEmpty())
+    }
+
+    private suspend fun loadDynamics(
+        context: Context,
+        mid: Long,
+        page: Int,
+    ): MinePageResult {
+        require(mid > 0L) { "无法读取账号 UID，请重新登录" }
+        val cookie = storedCookie(context)
+        val params = linkedMapOf(
+            "host_mid" to mid.toString(),
+            "offset" to "",
+            "features" to "itemOpusStyle,listOnlyfans",
+            "timezone_offset" to "-480",
+        )
+        val query = signedQuery(params, cookie)
+        val data = getData(
+            "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?$query",
+            emptyMap(),
+            cookie,
+        )
+        val itemsJson = data.optJSONArray("items") ?: JSONArray()
+        val items = buildList {
+            for (i in 0 until itemsJson.length()) {
+                val item = itemsJson.optJSONObject(i) ?: continue
+                val modules = item.optJSONObject("modules") ?: continue
+                val author = modules.optJSONObject("module_author")
+                val dynamic = modules.optJSONObject("module_dynamic")
+                val major = dynamic?.optJSONObject("major")
+                val archive = major?.optJSONObject("archive")
+                val desc = dynamic?.optJSONObject("desc")?.optString("text").orEmpty()
+                val title = archive?.optString("title").orEmpty()
+                    .ifBlank { desc.ifBlank { "动态内容" } }
+                val bvid = archive?.optString("bvid").orEmpty()
+                val aid = archive?.optLong("aid") ?: 0L
+                val cover = archive?.optString("cover").orEmpty()
+                    .ifBlank {
+                        major?.optJSONObject("draw")?.optJSONArray("items")
+                            ?.optJSONObject(0)?.optString("src").orEmpty()
+                    }
+                val userName = author?.optString("name").orEmpty()
+                add(MineEntry(
+                    id = item.optString("id_str").ifBlank { "dynamic-$i-" + item.optString("type") },
+                    title = title,
+                    cover = secureUrl(cover),
+                    subtitle = listOf(userName, desc.takeIf { it != title })
+                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                    aid = aid,
+                    bvid = bvid,
+                    cid = archive?.optLong("cid") ?: 0L,
+                ))
+            }
+        }
+        val offset = data.optString("offset")
+        return MinePageResult(items, offset.isNotBlank() && items.isNotEmpty())
     }
 
     private suspend fun loadFavoriteFolders(context: Context, mid: Long, page: Int): MinePageResult {
