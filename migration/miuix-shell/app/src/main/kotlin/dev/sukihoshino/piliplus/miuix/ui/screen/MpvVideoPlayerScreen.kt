@@ -47,7 +47,9 @@ import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import dev.sukihoshino.piliplus.miuix.data.PlaybackSource
 import dev.sukihoshino.piliplus.miuix.player.MpvPlayer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 @Composable
 fun MpvVideoPlayerScreen(
@@ -83,6 +85,7 @@ fun MpvVideoPlayerScreen(
     var durationSeconds by remember { mutableStateOf(0.0) }
     var isPaused by remember { mutableStateOf(false) }
     var retryAttempts by remember(video.aid, video.bvid) { mutableIntStateOf(0) }
+    var sourceReloadToken by remember(video.aid, video.bvid) { mutableIntStateOf(0) }
     var pageMenu by remember { mutableStateOf(false) }
     var qualityMenu by remember { mutableStateOf(false) }
     var audioMenu by remember { mutableStateOf(false) }
@@ -94,6 +97,8 @@ fun MpvVideoPlayerScreen(
         try {
             pages = BilibiliPlaybackRepository.loadPages(context, video.aid, video.bvid)
             if (selectedCid <= 0L) selectedCid = pages.firstOrNull()?.cid ?: 0L
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             pages = emptyList()
         } finally {
@@ -101,7 +106,7 @@ fun MpvVideoPlayerScreen(
         }
     }
 
-    LaunchedEffect(player, selectedCid, selectedQuality, selectedAudioQuality, pagesLoaded) {
+    LaunchedEffect(player, selectedCid, selectedQuality, selectedAudioQuality, pagesLoaded, sourceReloadToken) {
         if (!pagesLoaded) return@LaunchedEffect
         loading = true
         errorMessage = null
@@ -109,6 +114,7 @@ fun MpvVideoPlayerScreen(
             val source = BilibiliPlaybackRepository.loadSource(
                 context, video.aid, video.bvid, selectedCid, selectedQuality, selectedAudioQuality
             )
+            currentCoroutineContext().ensureActive()
             currentSource = source
             activeVideoCandidates = (listOf(source.url) + source.backupVideoUrls).distinct()
             activeVideoIndex = 0
@@ -134,17 +140,44 @@ fun MpvVideoPlayerScreen(
     LaunchedEffect(player, selectedCid) {
         var lastHeartbeatAt = 0L
         while (true) {
-            positionSeconds = player.getDouble("time-pos").coerceAtLeast(0.0)
-            durationSeconds = player.getDouble("duration").coerceAtLeast(0.0)
-            isPaused = player.isPaused()
-            val mpvFailure = player.pollError()
-            if (!loading && mpvFailure != null) {
+            val playbackState = runCatching {
+                Triple(
+                    player.getDouble("time-pos").coerceAtLeast(0.0),
+                    player.getDouble("duration").coerceAtLeast(0.0),
+                    player.isPaused(),
+                )
+            }.onFailure { failure ->
+                Log.e("PiliPlus-MPV", "读取 MPV 播放状态失败 aid=${video.aid}", failure)
+                if (!loading) errorMessage = "播放器状态读取失败：" + (failure.message ?: "未知错误")
+            }.getOrNull()
+            if (playbackState != null) {
+                positionSeconds = playbackState.first
+                durationSeconds = playbackState.second
+                isPaused = playbackState.third
+            }
+
+            // Keep queued end-file events until a replacement source has finished loading.
+            val mpvFailure = if (!loading) {
+                runCatching { player.pollError() }
+                    .onFailure { Log.e("PiliPlus-MPV", "读取 MPV 事件失败 aid=${video.aid}", it) }
+                    .getOrNull()
+            } else null
+
+            if (mpvFailure != null) {
                 if (activeVideoIndex < activeVideoCandidates.lastIndex) {
                     activeVideoIndex++
                     val alternateUrl = activeVideoCandidates[activeVideoIndex]
-                    Log.w("PiliPlus-MPV", "主播放地址加载失败，切换备用视频源 index=$activeVideoIndex/${activeVideoCandidates.lastIndex} aid=${video.aid} cid=$selectedCid host=${runCatching { java.net.URL(alternateUrl).host }.getOrDefault("unknown")} reason=$mpvFailure")
-                    runCatching { player.open(alternateUrl, currentSource?.audioUrl, currentSource?.requestHeaders.orEmpty()) }
-                        .onFailure { Log.e("PiliPlus-MPV", "备用视频源打开失败 index=$activeVideoIndex", it) }
+                    Log.w("PiliPlus-MPV", "主播放地址加载失败，切换备用视频源 index=$activeVideoIndex/${activeVideoCandidates.lastIndex} aid=${video.aid} cid=${selectedCid} host=${runCatching { java.net.URL(alternateUrl).host }.getOrDefault("unknown")} reason=$mpvFailure")
+                    val alternateResult = runCatching {
+                        player.open(alternateUrl, currentSource?.audioUrl, currentSource?.requestHeaders.orEmpty())
+                    }
+                    if (alternateResult.isFailure) {
+                        val failure = alternateResult.exceptionOrNull()
+                        errorMessage = "备用播放源打开失败：" + (failure?.message ?: mpvFailure)
+                        Log.e("PiliPlus-MPV", "备用视频源打开失败 index=$activeVideoIndex", failure)
+                    } else {
+                        errorMessage = null
+                    }
                 } else if (retryAttempts < 2) {
                     val attempt = retryAttempts
                     retryAttempts++
@@ -155,23 +188,27 @@ fun MpvVideoPlayerScreen(
                         val refreshed = BilibiliPlaybackRepository.loadSource(
                             context, video.aid, video.bvid, selectedCid, quality, selectedAudioQuality
                         )
+                        currentCoroutineContext().ensureActive()
                         currentSource = refreshed
                         activeVideoCandidates = (listOf(refreshed.url) + refreshed.backupVideoUrls).distinct()
                         activeVideoIndex = 0
-                        Log.w("PiliPlus-MPV", "MPV 播放错误，刷新播放源 attempt=${retryAttempts} aid=${video.aid} cid=$selectedCid reason=$mpvFailure")
+                        Log.w("PiliPlus-MPV", "MPV 播放错误，刷新播放源 attempt=$retryAttempts aid=${video.aid} cid=${selectedCid} reason=$mpvFailure")
                         player.open(refreshed.url, refreshed.audioUrl, refreshed.requestHeaders)
                         errorMessage = null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (failure: Exception) {
                         errorMessage = "MPV 地址刷新失败：" + (failure.message ?: mpvFailure)
-                        Log.e("PiliPlus-MPV", "播放源刷新失败 aid=${video.aid} cid=$selectedCid", failure)
+                        Log.e("PiliPlus-MPV", "播放源刷新失败 aid=${video.aid} cid=${selectedCid}", failure)
                     } finally {
                         loading = false
                     }
                 } else {
                     errorMessage = "MPV 播放失败：" + mpvFailure
-                    Log.e("PiliPlus-MPV", "MPV 播放失败 aid=${video.aid} cid=$selectedCid：$mpvFailure")
+                    Log.e("PiliPlus-MPV", "MPV 播放失败 aid=${video.aid} cid=${selectedCid}：$mpvFailure")
                 }
             }
+
             if (!isPaused && positionSeconds > 0.0 &&
                 System.currentTimeMillis() - lastHeartbeatAt >= 5_000L
             ) {
@@ -332,7 +369,25 @@ fun MpvVideoPlayerScreen(
             }
         }
         if (errorMessage != null) {
-            Text(errorMessage ?: "", color = Color(0xFFFFB4AB), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    errorMessage ?: "",
+                    color = Color(0xFFFFB4AB),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = {
+                        retryAttempts = 0
+                        activeVideoIndex = 0
+                        loading = true
+                        sourceReloadToken++
+                    },
+                ) { Text("重试", color = Color.White) }
+            }
         }
         if (currentSource != null) {
             Text("MPV/libmpv 原生播放器", color = Color(0xFF9AD0FF), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))

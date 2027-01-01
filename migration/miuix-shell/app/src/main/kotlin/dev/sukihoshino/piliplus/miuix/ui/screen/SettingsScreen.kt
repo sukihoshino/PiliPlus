@@ -67,6 +67,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import dev.sukihoshino.piliplus.miuix.ui.theme.AppThemeMode
+import dev.sukihoshino.piliplus.miuix.ui.theme.LocalAppThemeMode
+import dev.sukihoshino.piliplus.miuix.ui.theme.LocalAppThemeModeChange
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -351,7 +354,6 @@ private enum class SettingCategory(
             choice("large_image_quality", "查看大图质量", listOf("60%", "75%", "85%", "100%"), "100%"),
             toggle("dark_image_tint", "深色下图片颜色叠加"),
             choice("toast_opacity", "气泡提示不透明度", listOf("60%", "70%", "80%", "90%", "100%"), "100%"),
-            choice("theme_mode", "主题模式", listOf("跟随系统", "浅色", "深色"), "跟随系统"),
             toggle("pure_black_theme", "纯黑主题"),
             choice("default_start_page", "默认启动页", listOf("首页", "动态", "关注", "我的"), "首页"),
             choice("screen_frame_rate", "屏幕帧率", listOf("系统默认", "60 Hz", "90 Hz", "120 Hz")),
@@ -640,6 +642,7 @@ private fun SettingsCategoryContent(
         }
         if (category == SettingCategory.APPEARANCE) {
             item { UiModeSelector(uiMode = uiMode, onUiModeChange = onUiModeChange, style = uiMode) }
+            item { ThemeModeSelector(style = uiMode) }
         }
         item { SettingsMigrationNotice(uiMode) }
         item {
@@ -661,6 +664,63 @@ private fun SettingsCategoryContent(
                             )
                         } else {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeSelector(style: AppUiMode) {
+    val selectedMode = LocalAppThemeMode.current
+    val onThemeModeChange = LocalAppThemeModeChange.current
+    SettingsCard(uiMode = style) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (style == AppUiMode.Miuix) {
+                MiuixText(
+                    text = "主题模式",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                MiuixText(
+                    text = "选择跟随系统、浅色或深色外观。",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        MiuixButton(
+                            onClick = { onThemeModeChange(mode) },
+                            modifier = Modifier.weight(1f),
+                            colors = if (selectedMode == mode) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                        ) { MiuixText(mode.label) }
+                    }
+                }
+            } else {
+                Text("主题模式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "选择跟随系统、浅色或深色外观。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        if (selectedMode == mode) {
+                            FilledTonalButton(
+                                onClick = { onThemeModeChange(mode) },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(mode.label) }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onThemeModeChange(mode) },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(mode.label) }
                         }
                     }
                 }

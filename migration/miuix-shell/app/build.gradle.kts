@@ -97,8 +97,8 @@ android {
         // Android 15 (API 35) is the minimum supported OS.
         minSdk = 35
         targetSdk = 37
-        versionCode = 79
-        versionName = "0.3.76"
+        versionCode = 80
+        versionName = "0.3.77"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

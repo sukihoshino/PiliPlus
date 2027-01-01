@@ -79,6 +79,9 @@ import dev.sukihoshino.piliplus.miuix.data.MineContentCounts
 import dev.sukihoshino.piliplus.miuix.data.MineSection
 import dev.sukihoshino.piliplus.miuix.ui.components.PiliPlusCard
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusUiTokens
+import dev.sukihoshino.piliplus.miuix.ui.theme.AppThemeMode
+import dev.sukihoshino.piliplus.miuix.ui.theme.LocalAppThemeMode
+import dev.sukihoshino.piliplus.miuix.ui.theme.LocalAppThemeModeChange
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -110,6 +113,8 @@ fun MineScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val appThemeMode = LocalAppThemeMode.current
+    val onAppThemeModeChange = LocalAppThemeModeChange.current
     var exportingLogs by remember { mutableStateOf(false) }
     val logExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
@@ -811,7 +816,7 @@ fun MineScreen(
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                             Text(
-                                "通过 Root 读取本应用日志，保存为 TXT",
+                                "无需 Root，导出当前应用进程的完整日志（含 MPV），保存为 TXT",
                                 fontSize = 11.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -827,6 +832,54 @@ fun MineScreen(
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
+                        }
+                    }
+                }
+            }
+            item {
+                PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                "主题模式",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                "浅色、深色或跟随系统；与 MIUIX / Material 页面风格独立",
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppThemeMode.entries.forEach { mode ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (appThemeMode == mode) {
+                                                MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                            } else {
+                                                MiuixTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                        )
+                                        .clickable { onAppThemeModeChange(mode) }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        mode.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (appThemeMode == mode) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (appThemeMode == mode) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -974,18 +1027,23 @@ private fun MineStat(title: String, value: String, onClick: () -> Unit) {
 }
 
 private fun collectPiliPlusAppLogs(): String {
-    val uid = android.os.Process.myUid()
-    val command = "logcat -d -b all -v threadtime --uid=$uid"
-    val process = ProcessBuilder("su", "-c", command)
+    val pid = android.os.Process.myPid()
+    val process = ProcessBuilder(
+        "/system/bin/logcat",
+        "-d",
+        "-b", "all",
+        "-v", "threadtime",
+        "--pid=$pid",
+    )
         .redirectErrorStream(true)
         .start()
     val raw = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     val exitCode = process.waitFor()
     if (exitCode != 0) {
-        throw IllegalStateException(raw.takeLast(1200).ifBlank { "Root 日志读取失败（exit=$exitCode）" })
+        throw IllegalStateException(raw.takeLast(1200).ifBlank { "读取应用自身日志失败（exit=$exitCode）" })
     }
     if (raw.isBlank()) {
-        throw IllegalStateException("没有读取到应用日志，请先复现一次问题再导出")
+        throw IllegalStateException("当前进程没有可导出的日志，请先复现一次问题再导出")
     }
     val redacted = Regex("(?i)(SESSDATA|bili_jct|DedeUserID|access_token|refresh_token|access_key|csrf|cookie)\\s*[=:]\\s*[^\\s&;,]+")
         .replace(raw) { match -> match.groupValues[1] + "=<已遮挡>" }
@@ -995,9 +1053,9 @@ private fun collectPiliPlusAppLogs(): String {
         }
     return buildString {
         appendLine("PiliPlus MIUIX application log")
-        appendLine("UID: $uid")
+        appendLine("PID: $pid")
         appendLine("Captured epoch millis: " + System.currentTimeMillis())
-        appendLine("Buffers: all; filtered to this app UID")
+        appendLine("Buffers: all; filtered to this app process PID (no root)")
         appendLine("Sensitive values are redacted where recognized.")
         appendLine("--------------------------------------------------")
         append(redacted)

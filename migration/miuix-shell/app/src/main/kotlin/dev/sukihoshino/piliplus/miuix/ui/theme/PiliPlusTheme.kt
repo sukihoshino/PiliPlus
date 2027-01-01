@@ -27,61 +27,71 @@ private val Android17ExpressiveShapes = Shapes(
 @Composable
 fun PiliPlusTheme(
     uiMode: AppUiMode,
+    themeMode: AppThemeMode = AppThemeMode.System,
+    onThemeModeChange: (AppThemeMode) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
-    val systemMaterialColors = if (darkTheme) {
+    val darkTheme = when (themeMode) {
+        AppThemeMode.System -> isSystemInDarkTheme()
+        AppThemeMode.Light -> false
+        AppThemeMode.Dark -> true
+    }
+    val colorSchemeMode = when (themeMode) {
+        AppThemeMode.System -> ColorSchemeMode.System
+        AppThemeMode.Light -> ColorSchemeMode.Light
+        AppThemeMode.Dark -> ColorSchemeMode.Dark
+    }
+    val materialColors = if (darkTheme) {
         dynamicDarkColorScheme(context)
     } else {
         dynamicLightColorScheme(context)
     }
+    val miuixController = remember(themeMode) { ThemeController(colorSchemeMode) }
 
-    when (uiMode) {
-        AppUiMode.Miuix -> {
-            val controller = remember { ThemeController(ColorSchemeMode.System) }
-            MiuixTheme(controller = controller) {
-                // Miuix owns the palette in this mode. Native preference rows,
-                // dialogs and buttons still use Material3 components, so map
-                // their color roles to Miuix to keep dark-mode text readable.
-                val miuix = MiuixTheme.colorScheme
-                val alignedMaterialColors = systemMaterialColors.copy(
-                    primary = miuix.primary,
-                    onPrimary = miuix.onPrimary,
-                    primaryContainer = miuix.primaryContainer,
-                    onPrimaryContainer = miuix.onPrimaryContainer,
-                    secondaryContainer = miuix.secondaryContainerVariant,
-                    onSecondaryContainer = miuix.onSecondaryContainer,
-                    background = miuix.surface,
-                    onBackground = miuix.onBackground,
-                    surface = miuix.surface,
-                    onSurface = miuix.onSurface,
-                    surfaceVariant = miuix.surfaceContainerHigh,
-                    onSurfaceVariant = miuix.onSurfaceVariantSummary,
-                    surfaceContainer = miuix.surfaceContainer,
-                    surfaceContainerHigh = miuix.surfaceContainerHigh,
-                    outline = miuix.outline,
-                )
-                MaterialTheme(
-                    colorScheme = alignedMaterialColors,
-                    shapes = Android17ExpressiveShapes,
-                ) {
-                    // Material3 Text defaults to black when no Surface provides a
-                    // content color. The Miuix glass pages are backdrop-based, so
-                    // explicitly provide the active Miuix foreground color.
-                    CompositionLocalProvider(
-                        LocalContentColor provides miuix.onSurface,
-                        content = content,
+    CompositionLocalProvider(
+        LocalAppThemeMode provides themeMode,
+        LocalAppThemeModeChange provides onThemeModeChange,
+    ) {
+        when (uiMode) {
+            AppUiMode.Miuix -> {
+                MiuixTheme(controller = miuixController) {
+                    val miuix = MiuixTheme.colorScheme
+                    val alignedMaterialColors = materialColors.copy(
+                        primary = miuix.primary,
+                        onPrimary = miuix.onPrimary,
+                        primaryContainer = miuix.primaryContainer,
+                        onPrimaryContainer = miuix.onPrimaryContainer,
+                        secondaryContainer = miuix.secondaryContainerVariant,
+                        onSecondaryContainer = miuix.onSecondaryContainer,
+                        background = miuix.surface,
+                        onBackground = miuix.onBackground,
+                        surface = miuix.surface,
+                        onSurface = miuix.onSurface,
+                        surfaceVariant = miuix.surfaceContainerHigh,
+                        onSurfaceVariant = miuix.onSurfaceVariantSummary,
+                        surfaceContainer = miuix.surfaceContainer,
+                        surfaceContainerHigh = miuix.surfaceContainerHigh,
+                        outline = miuix.outline,
                     )
+                    MaterialTheme(
+                        colorScheme = alignedMaterialColors,
+                        shapes = Android17ExpressiveShapes,
+                    ) {
+                        CompositionLocalProvider(
+                            LocalContentColor provides miuix.onSurface,
+                            content = content,
+                        )
+                    }
                 }
             }
-        }
-        AppUiMode.Material -> {
-            MaterialTheme(
-                colorScheme = systemMaterialColors,
-                shapes = Android17ExpressiveShapes,
-                content = content,
-            )
+            AppUiMode.Material -> {
+                MaterialTheme(
+                    colorScheme = materialColors,
+                    shapes = Android17ExpressiveShapes,
+                    content = content,
+                )
+            }
         }
     }
 }

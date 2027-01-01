@@ -133,8 +133,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeCreate(JNIEnv*,
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(JNIEnv* env, jclass, jlong handle, jobject surface, jint width, jint height) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr || surface == nullptr) return JNI_FALSE;
+    if (player == nullptr || surface == nullptr) return JNI_FALSE;
     std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return JNI_FALSE;
     detach_surface(player);
     player->window = ANativeWindow_fromSurface(env, surface);
     if (player->window == nullptr) return JNI_FALSE;
@@ -152,8 +153,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(J
 extern "C" JNIEXPORT void JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeResizeSurface(JNIEnv*, jclass, jlong handle, jint width, jint height) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr) return;
+    if (player == nullptr) return;
     std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return;
     (void)width;
     (void)height;
 }
@@ -169,8 +171,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeDetachSurface(J
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeOpen(JNIEnv* env, jclass, jlong handle, jstring videoUrl, jstring audioUrl, jstring headers) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr) return JNI_FALSE;
+    if (player == nullptr) return JNI_FALSE;
     std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return JNI_FALSE;
     const std::string video = jstring_to_std(env, videoUrl);
     const std::string audio = jstring_to_std(env, audioUrl);
     const std::string headerFields = jstring_to_std(env, headers);
@@ -191,16 +194,22 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeOpen(JNIEnv* en
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeSetProperty(JNIEnv* env, jclass, jlong handle, jstring name, jstring value) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr) return JNI_FALSE;
+    if (player == nullptr) return JNI_FALSE;
+    std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return JNI_FALSE;
     const std::string property = jstring_to_std(env, name);
     const std::string data = jstring_to_std(env, value);
-    return g_api.set_property_string(player->context, property.c_str(), data.c_str()) >= 0 ? JNI_TRUE : JNI_FALSE;
+    const int result = g_api.set_property_string(player->context, property.c_str(), data.c_str());
+    if (result < 0) LOGE("mpv set property failed: %s code=%d", property.c_str(), result);
+    return result >= 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeSeek(JNIEnv* env, jclass, jlong handle, jdouble seconds) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr) return JNI_FALSE;
+    if (player == nullptr) return JNI_FALSE;
+    std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return JNI_FALSE;
     const std::string position = std::to_string(seconds < 0 ? 0 : seconds);
     const char* args[] = {"seek", position.c_str(), "absolute", "exact", nullptr};
     return g_api.command(player->context, args) >= 0 ? JNI_TRUE : JNI_FALSE;
@@ -209,7 +218,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeSeek(JNIEnv* en
 extern "C" JNIEXPORT jdouble JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeGetDouble(JNIEnv* env, jclass, jlong handle, jstring name) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr) return 0.0;
+    if (player == nullptr) return 0.0;
+    std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return 0.0;
     const std::string property = jstring_to_std(env, name);
     double value = 0.0;
     return g_api.get_property(player->context, property.c_str(), MPV_FORMAT_DOUBLE, &value) >= 0 ? value : 0.0;
@@ -218,7 +229,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeGetDouble(JNIEn
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeGetString(JNIEnv* env, jclass, jlong handle, jstring name) {
     auto* player = from_handle(handle);
-    if (player == nullptr || player->context == nullptr) return nullptr;
+    if (player == nullptr) return nullptr;
+    std::lock_guard<std::mutex> guard(player->mutex);
+    if (player->context == nullptr) return nullptr;
     const std::string property = jstring_to_std(env, name);
     char* value = g_api.get_property_string(player->context, property.c_str());
     if (value == nullptr) return nullptr;

@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.sukihoshino.piliplus.miuix.ui.PiliPlusApp
+import dev.sukihoshino.piliplus.miuix.ui.theme.AppThemeMode
+import dev.sukihoshino.piliplus.miuix.ui.theme.AppThemeModeStore
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiMode
 import dev.sukihoshino.piliplus.miuix.ui.theme.AppUiModeStore
 import dev.sukihoshino.piliplus.miuix.ui.theme.PiliPlusTheme
@@ -20,7 +22,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var uiMode by remember { mutableStateOf(AppUiModeStore.read(this@MainActivity)) }
-            PiliPlusTheme(uiMode = uiMode) {
+            var themeMode by remember { mutableStateOf(AppThemeModeStore.read(this@MainActivity)) }
+            PiliPlusTheme(
+                uiMode = uiMode,
+                themeMode = themeMode,
+                onThemeModeChange = { newMode ->
+                    AppThemeModeStore.write(this@MainActivity, newMode)
+                    themeMode = newMode
+                },
+            ) {
                 PiliPlusApp(
                     uiMode = uiMode,
                     onUiModeChange = { newMode ->
