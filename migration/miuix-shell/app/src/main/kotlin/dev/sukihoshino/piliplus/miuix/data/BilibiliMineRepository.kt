@@ -178,16 +178,18 @@ object BilibiliMineRepository {
     ): MinePageResult {
         require(mid > 0L) { "无法读取账号 UID，请重新登录" }
         val cookie = storedCookie(context)
+        // The space-feed endpoint uses ordinary query parameters (not WBI).
+        // Keep page=1 and the feature flag aligned with PiliPlus' working API call.
         val params = linkedMapOf(
             "host_mid" to mid.toString(),
             "offset" to offset,
-            "features" to "itemOpusStyle,listOnlyfans",
+            "page" to "1",
+            "features" to "itemOpusStyle",
             "timezone_offset" to "-480",
         )
-        val query = signedQuery(params, cookie)
         val data = getData(
-            "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?$query",
-            emptyMap(),
+            "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space",
+            params,
             cookie,
         )
         val itemsJson = data.optJSONArray("items") ?: JSONArray()
