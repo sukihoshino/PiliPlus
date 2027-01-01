@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -642,11 +643,20 @@ private fun SettingsCategoryContent(
         }
         if (category == SettingCategory.APPEARANCE) {
             item { UiModeSelector(uiMode = uiMode, onUiModeChange = onUiModeChange, style = uiMode) }
-            item { ThemeModeSelector(style = uiMode) }
         }
         item { SettingsMigrationNotice(uiMode) }
         item {
             SettingsCard(uiMode = uiMode) {
+                if (category == SettingCategory.APPEARANCE) {
+                    ThemeModeToggleRow(uiMode)
+                    if (category.entries.isNotEmpty()) {
+                        if (uiMode == AppUiMode.Miuix) {
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MiuixTheme.colorScheme.outline.copy(alpha = 0.28f)))
+                        } else {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                        }
+                    }
+                }
                 category.entries.forEachIndexed { index, entry ->
                     SettingEntryRow(
                         entry = entry,
@@ -673,59 +683,34 @@ private fun SettingsCategoryContent(
 }
 
 @Composable
-private fun ThemeModeSelector(style: AppUiMode) {
+private fun ThemeModeToggleRow(uiMode: AppUiMode) {
     val selectedMode = LocalAppThemeMode.current
     val onThemeModeChange = LocalAppThemeModeChange.current
-    SettingsCard(uiMode = style) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (style == AppUiMode.Miuix) {
-                MiuixText(
-                    text = "主题模式",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                MiuixText(
-                    text = "选择跟随系统、浅色或深色外观。",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppThemeMode.entries.forEach { mode ->
-                        MiuixButton(
-                            onClick = { onThemeModeChange(mode) },
-                            modifier = Modifier.weight(1f),
-                            colors = if (selectedMode == mode) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                        ) { MiuixText(mode.label) }
-                    }
+    val checked = when (selectedMode) {
+        AppThemeMode.Dark -> true
+        AppThemeMode.Light -> false
+        AppThemeMode.System -> isSystemInDarkTheme()
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable {
+            onThemeModeChange(if (checked) AppThemeMode.Light else AppThemeMode.Dark)
+        }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (uiMode == AppUiMode.Miuix) {
+                MiuixText("深色模式", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface)
+                if (selectedMode == AppThemeMode.System) {
+                    MiuixText("当前跟随系统", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             } else {
-                Text("主题模式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "选择跟随系统、浅色或深色外观。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppThemeMode.entries.forEach { mode ->
-                        if (selectedMode == mode) {
-                            FilledTonalButton(
-                                onClick = { onThemeModeChange(mode) },
-                                modifier = Modifier.weight(1f),
-                            ) { Text(mode.label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { onThemeModeChange(mode) },
-                                modifier = Modifier.weight(1f),
-                            ) { Text(mode.label) }
-                        }
-                    }
+                Text("深色模式", style = MaterialTheme.typography.bodyLarge)
+                if (selectedMode == AppThemeMode.System) {
+                    Text("当前跟随系统", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+        Switch(checked = checked, onCheckedChange = { onThemeModeChange(if (it) AppThemeMode.Dark else AppThemeMode.Light) })
     }
 }
 

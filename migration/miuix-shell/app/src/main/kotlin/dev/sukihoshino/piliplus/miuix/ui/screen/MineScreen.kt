@@ -1,6 +1,9 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import coil3.compose.AsyncImage
@@ -796,7 +799,7 @@ fun MineScreen(
             item {
                 PiliPlusCard(
                     modifier = Modifier.fillMaxWidth().clickable(enabled = !exportingLogs) {
-                        logExportLauncher.launch("PiliPlus-MIUIX-logs.txt")
+                        logExportLauncher.launch("PiliPlus-Log-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt")
                     },
                     contentPadding = 14.dp,
                 ) {
