@@ -16,6 +16,7 @@ namespace {
 constexpr int MPV_FORMAT_INT64 = 4;
 constexpr int MPV_FORMAT_DOUBLE = 5;
 constexpr int MPV_EVENT_END_FILE = 7;
+constexpr int MPV_EVENT_FILE_LOADED = 8;
 constexpr int MPV_END_FILE_REASON_ERROR = 4;
 struct MpvEvent { int event_id; int error; uint64_t reply_userdata; void* data; };
 struct MpvEventEndFile { int reason; int error; int64_t playlist_entry_id; int64_t playlist_insert_id; };
@@ -36,7 +37,7 @@ struct MpvApi {
 };
 MpvApi g_api;
 std::mutex g_api_mutex;
-struct PlayerHandle { void* context = nullptr; ANativeWindow* window = nullptr; std::mutex mutex; };
+struct PlayerHandle { void* context = nullptr; ANativeWindow* window = nullptr; std::string pendingAudioUrl; std::mutex mutex; };
 
 template <typename T> bool load_symbol(T& target, const char* name) {
     target = reinterpret_cast<T>(dlsym(g_api.library, name));
@@ -172,11 +173,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeOpen(JNIEnv* en
         LOGE("mpv loadfile failed: %s", message == nullptr ? "unknown" : message);
         return JNI_FALSE;
     }
-    if (!audio.empty()) {
-        const char* audioArgs[] = {"audio-add", audio.c_str(), "select", nullptr};
-        const int audioResult = g_api.command(player->context, audioArgs);
-        if (audioResult < 0) LOGE("mpv audio-add failed: %d", audioResult);
-    }
+    player->pendingAudioUrl = audio;
     return JNI_TRUE;
 }
 
@@ -226,6 +223,13 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativePollError(JNIEn
     for (int i = 0; i < 32; ++i) {
         MpvEvent* event = g_api.wait_event(player->context, 0.0);
         if (event == nullptr || event->event_id == 0) break;
+        if (event->event_id == MPV_EVENT_FILE_LOADED && !player->pendingAudioUrl.empty()) {
+            const std::string audio = player->pendingAudioUrl;
+            player->pendingAudioUrl.clear();
+            const char* audioArgs[] = {"audio-add", audio.c_str(), "select", nullptr};
+            const int audioResult = g_api.command(player->context, audioArgs);
+            if (audioResult < 0) LOGE("mpv audio-add after file-loaded failed: %d", audioResult);
+        }
         if (event->event_id == MPV_EVENT_END_FILE && event->data != nullptr) {
             auto* end = static_cast<MpvEventEndFile*>(event->data);
             if (end->reason == MPV_END_FILE_REASON_ERROR) {
