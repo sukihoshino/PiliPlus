@@ -13,16 +13,6 @@ val mpvArchives = listOf(
         "https://github.com/My-Responsitories/libmpv-android-video-build/releases/download/20260906/default-arm64-v8a.jar",
         "98df6410375cc7a4be7e6eff56f9ccd88fa52678973cc23bcf7e934ab8c8682d",
     ),
-    Triple(
-        "default-armeabi-v7a.jar",
-        "https://github.com/My-Responsitories/libmpv-android-video-build/releases/download/20260906/default-armeabi-v7a.jar",
-        "75ba2199848cd6224817320ddfabb7d7ea48fb4cfb1721b0090043d5a8a38602",
-    ),
-    Triple(
-        "default-x86_64.jar",
-        "https://github.com/My-Responsitories/libmpv-android-video-build/releases/download/20260906/default-x86_64.jar",
-        "1caa6198de22808bd7f10fcff2923f5eb174cc42ef24569aeafb98c6597457a4",
-    ),
 )
 val mpvArchiveDirectory = layout.buildDirectory.dir("mpv-android-libs")
 val mpvJniDirectory = layout.buildDirectory.dir("generated/mpv-jniLibs")
