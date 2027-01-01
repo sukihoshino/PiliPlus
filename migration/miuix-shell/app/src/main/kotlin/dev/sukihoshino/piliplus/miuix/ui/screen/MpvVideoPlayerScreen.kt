@@ -3,6 +3,7 @@ package dev.sukihoshino.piliplus.miuix.ui.screen
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
+import androidx.activity.compose.BackHandler
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -55,6 +56,7 @@ fun MpvVideoPlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    BackHandler(enabled = true, onBack = onBack)
     val player = remember(video.aid, video.bvid) { runCatching { MpvPlayer() }.onFailure { Log.e("PiliPlus-MPV", "MPV 初始化失败 aid=${video.aid} bvid=${video.bvid}", it) }.getOrNull() }
     if (player == null) {
         Box(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
