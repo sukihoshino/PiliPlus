@@ -810,21 +810,22 @@ fun MineScreen(
                             Text(section.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                             Text(section.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
-                        Text(
-                            when {
-                                loggedUser == null -> "—"
-                                contentCountsLoading -> "…"
-                                else -> when (section.section) {
-                                    MineSection.Favorites -> contentCounts?.favorites?.toString() ?: "—"
-                                    MineSection.History -> contentCounts?.history?.toString() ?: "—"
-                                    MineSection.Later -> contentCounts?.later?.toString() ?: "—"
-                                    MineSection.Subscriptions -> contentCounts?.subscriptions?.toString() ?: "—"
-                                    else -> "—"
-                                }
-                            },
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                        if (section.section != MineSection.History) {
+                            Text(
+                                when {
+                                    loggedUser == null -> "—"
+                                    contentCountsLoading -> "…"
+                                    else -> when (section.section) {
+                                        MineSection.Favorites -> contentCounts?.favorites?.toString() ?: "—"
+                                        MineSection.Later -> contentCounts?.later?.toString() ?: "—"
+                                        MineSection.Subscriptions -> contentCounts?.subscriptions?.toString() ?: "—"
+                                        else -> "—"
+                                    }
+                                },
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                     }
                 }
