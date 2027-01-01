@@ -28,8 +28,9 @@ class MpvPlayer {
 
     fun open(videoUrl: String, audioUrl: String?, headers: Map<String, String>) {
         check(handle != 0L)
+        // mpv's http-header-fields uses "Name: value" entries separated by commas.
         val headerString = headers.entries.joinToString(",") {
-            it.key.replace(",", "") + "=" + it.value.replace(",", "")
+            it.key.replace(",", "").trim() + ": " + it.value.replace(",", "").trim()
         }
         check(MpvNativeBridge.nativeOpen(handle, videoUrl, audioUrl.orEmpty(), headerString)) {
             "MPV 无法打开该视频地址"
