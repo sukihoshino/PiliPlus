@@ -13,6 +13,7 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 namespace {
+constexpr int MPV_FORMAT_INT64 = 4;
 constexpr int MPV_FORMAT_DOUBLE = 5;
 constexpr int MPV_EVENT_END_FILE = 7;
 constexpr int MPV_END_FILE_REASON_ERROR = 4;
@@ -23,6 +24,7 @@ struct MpvApi {
     void* (*create)() = nullptr;
     int (*set_option_string)(void*, const char*, const char*) = nullptr;
     int (*set_property_string)(void*, const char*, const char*) = nullptr;
+    int (*set_property)(void*, const char*, int, void*) = nullptr;
     int (*initialize)(void*) = nullptr;
     int (*command)(void*, const char**) = nullptr;
     int (*get_property)(void*, const char*, int, void*) = nullptr;
@@ -49,6 +51,7 @@ bool ensure_api() {
     return load_symbol(g_api.create, "mpv_create") &&
         load_symbol(g_api.set_option_string, "mpv_set_option_string") &&
         load_symbol(g_api.set_property_string, "mpv_set_property_string") &&
+        load_symbol(g_api.set_property, "mpv_set_property") &&
         load_symbol(g_api.initialize, "mpv_initialize") &&
         load_symbol(g_api.command, "mpv_command") &&
         load_symbol(g_api.get_property, "mpv_get_property") &&
@@ -69,7 +72,8 @@ std::string jstring_to_std(JNIEnv* env, jstring value) {
 PlayerHandle* from_handle(jlong value) { return reinterpret_cast<PlayerHandle*>(static_cast<intptr_t>(value)); }
 void detach_surface(PlayerHandle* player) {
     if (player == nullptr || player->context == nullptr) return;
-    g_api.set_property_string(player->context, "wid", "0");
+    int64_t noWindow = 0;
+    g_api.set_property(player->context, "wid", MPV_FORMAT_INT64, &noWindow);
     if (player->window != nullptr) {
         ANativeWindow_release(player->window);
         player->window = nullptr;
@@ -121,14 +125,10 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(J
     if (player == nullptr || player->context == nullptr || surface == nullptr) return JNI_FALSE;
     std::lock_guard<std::mutex> guard(player->mutex);
     detach_surface(player);
-    (void)width;
-    (void)height;
     player->window = ANativeWindow_fromSurface(env, surface);
     if (player->window == nullptr) return JNI_FALSE;
-    std::ostringstream wid;
-    wid << reinterpret_cast<intptr_t>(player->window);
-    const std::string size = std::to_string(width) + "x" + std::to_string(height);
-    const int result = g_api.set_property_string(player->context, "wid", wid.str().c_str());
+    int64_t wid = static_cast<int64_t>(reinterpret_cast<intptr_t>(player->window));
+    const int result = g_api.set_property(player->context, "wid", MPV_FORMAT_INT64, &wid);
     if (result < 0) {
         const char* message = g_api.error_string(result);
         LOGE("MPV surface attach failed: %s", message == nullptr ? "unknown" : message);
