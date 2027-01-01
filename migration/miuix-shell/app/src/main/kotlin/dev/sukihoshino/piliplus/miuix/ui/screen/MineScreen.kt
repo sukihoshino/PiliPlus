@@ -986,63 +986,16 @@ private fun collectPiliPlusAppLogs(): String {
     if (raw.isBlank()) {
         throw IllegalStateException("没有读取到应用日志，请先复现一次问题再导出")
     }
-    val redacted = raw
-        .replace(
-            Regex("(?i)(SESSDATA|bili_jct|DedeUserID|access_token|refresh_token|access_key|csrf|cookie)\\s*[=:]\\s*[^\\s&;,]+"),
-            "\${',
-        )
-        .replace(
-            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
-            "\${',
-        )
+    val redacted = Regex("(?i)(SESSDATA|bili_jct|DedeUserID|access_token|refresh_token|access_key|csrf|cookie)\\s*[=:]\\s*[^\\s&;,]+")
+        .replace(raw) { match -> match.groupValues[1] + "=<已遮挡>" }
+        .let { text ->
+            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+")
+                .replace(text) { match -> match.groupValues[1] + "<已遮挡>" }
+        }
     return buildString {
         appendLine("PiliPlus MIUIX application log")
         appendLine("UID: $uid")
-        appendLine("Captured epoch millis: ${System.currentTimeMillis()}")
-        appendLine("Buffers: all; filtered to this app UID")
-        appendLine("Sensitive values are redacted where recognized.")
-        appendLine("--------------------------------------------------")
-        append(redacted)
-    }
-}
-}1=<已遮挡>",
-        )
-        .replace(
-            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
-            "$1<已遮挡>",
-        )
-    return buildString {
-        appendLine("PiliPlus MIUIX application log")
-        appendLine("UID: $uid")
-        appendLine("Captured: ${java.time.Instant.now()}")
-        appendLine("Buffers: all; filtered to this app UID")
-        appendLine("Sensitive values are redacted where recognized.")
-        appendLine("--------------------------------------------------")
-        append(redacted)
-    }
-}
-}1<已遮挡>",
-        )
-    return buildString {
-        appendLine("PiliPlus MIUIX application log")
-        appendLine("UID: $uid")
-        appendLine("Captured: ${java.time.Instant.now()}")
-        appendLine("Buffers: all; filtered to this app UID")
-        appendLine("Sensitive values are redacted where recognized.")
-        appendLine("--------------------------------------------------")
-        append(redacted)
-    }
-}
-}1=<已遮挡>",
-        )
-        .replace(
-            Regex("(?i)(authorization\\s*:\\s*(?:bearer|basic)\\s+)[^\\s]+"),
-            "$1<已遮挡>",
-        )
-    return buildString {
-        appendLine("PiliPlus MIUIX application log")
-        appendLine("UID: $uid")
-        appendLine("Captured: ${java.time.Instant.now()}")
+        appendLine("Captured epoch millis: " + System.currentTimeMillis())
         appendLine("Buffers: all; filtered to this app UID")
         appendLine("Sensitive values are redacted where recognized.")
         appendLine("--------------------------------------------------")
