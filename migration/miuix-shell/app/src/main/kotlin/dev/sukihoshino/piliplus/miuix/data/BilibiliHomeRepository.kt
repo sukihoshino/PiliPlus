@@ -125,7 +125,7 @@ object BilibiliHomeRepository {
                 val root = JSONObject(body)
                 val code = root.optInt("code", -1)
                 if (code != 0) error(root.optString("message").ifBlank { "搜索接口错误（$code）" })
-                root
+                return root
             } finally { connection.disconnect() }
         }
         val nav = request("https://api.bilibili.com/x/web-interface/nav").optJSONObject("data")
