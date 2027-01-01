@@ -67,7 +67,7 @@ std::string jstring_to_std(JNIEnv* env, jstring value) {
     return result;
 }
 PlayerHandle* from_handle(jlong value) { return reinterpret_cast<PlayerHandle*>(static_cast<intptr_t>(value)); }
-void detach_surface(JNIEnv* env, PlayerHandle* player) {
+void detach_surface(PlayerHandle* player) {
     if (player == nullptr || player->context == nullptr) return;
     g_api.set_property_string(player->context, "wid", "0");
     if (player->window != nullptr) {
@@ -120,15 +120,13 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeAttachSurface(J
     auto* player = from_handle(handle);
     if (player == nullptr || player->context == nullptr || surface == nullptr) return JNI_FALSE;
     std::lock_guard<std::mutex> guard(player->mutex);
-    detach_surface(env, player);
-    player->surface = env->NewGlobalRef(surface);
+    detach_surface(player)
     player->window = ANativeWindow_fromSurface(env, surface);
     if (player->window == nullptr) return JNI_FALSE;
     std::ostringstream wid;
     wid << reinterpret_cast<intptr_t>(player->window);
     const std::string size = std::to_string(width) + "x" + std::to_string(height);
-    int result = g_api.set_property_string(player->context, "android-surface-size", size.c_str());
-    if (result >= 0) result = g_api.set_property_string(player->context, "wid", wid.str().c_str());
+    const int result = g_api.set_property_string(player->context, "wid", wid.str().c_str());
     if (result < 0) {
         const char* message = g_api.error_string(result);
         LOGE("MPV surface attach failed: %s", message == nullptr ? "unknown" : message);
@@ -143,12 +141,12 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeResizeSurface(J
     auto* player = from_handle(handle);
     if (player == nullptr || player->context == nullptr) return;
     std::lock_guard<std::mutex> guard(player->mutex);
-    const std::string size = std::to_string(width) + "x" + std::to_string(height);
-    g_api.set_property_string(player->context, "android-surface-size", size.c_str());
+    (void)width;
+    (void)height;
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeDetachSurface(JNIEnv* env, jclass, jlong handle) {
+Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeDetachSurface(JNIEnv*, jclass, jlong handle) {
     auto* player = from_handle(handle);
     if (player == nullptr) return;
     std::lock_guard<std::mutex> guard(player->mutex);
@@ -238,7 +236,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativePollError(JNIEn
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeRelease(JNIEnv* env, jclass, jlong handle) {
+Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeRelease(JNIEnv*, jclass, jlong handle) {
     auto* player = from_handle(handle);
     if (player == nullptr) return;
     {
