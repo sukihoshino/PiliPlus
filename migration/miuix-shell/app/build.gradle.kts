@@ -107,8 +107,8 @@ android {
         // Android 15 (API 35) is the minimum supported OS.
         minSdk = 35
         targetSdk = 37
-        versionCode = 68
-        versionName = "0.3.65"
+        versionCode = 69
+        versionName = "0.3.66"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -161,7 +161,7 @@ android {
         }
     }
 
-    sourceSets.getByName("main").jniLibs.srcDir(mpvJniDirectory)
+    sourceSets.getByName("main").jniLibs.srcDir(mpvJniDirectory.get().asFile)
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach {
