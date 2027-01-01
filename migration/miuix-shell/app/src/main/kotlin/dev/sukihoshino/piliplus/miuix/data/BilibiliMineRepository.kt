@@ -197,14 +197,20 @@ object BilibiliMineRepository {
             for (i in 0 until itemsJson.length()) {
                 val item = itemsJson.optJSONObject(i) ?: continue
                 val modules = item.optJSONObject("modules")
+                val original = item.optJSONObject("orig")
+                val originalModules = original?.optJSONObject("modules")
                 val author = modules?.optJSONObject("module_author")
+                    ?: originalModules?.optJSONObject("module_author")
                 val dynamic = modules?.optJSONObject("module_dynamic")
+                val originalDynamic = originalModules?.optJSONObject("module_dynamic")
                 val major = dynamic?.optJSONObject("major")
+                    ?: originalDynamic?.optJSONObject("major")
                 val archive = major?.optJSONObject("archive")
                 val draw = major?.optJSONObject("draw")
                 val article = major?.optJSONObject("article")
                 val opus = major?.optJSONObject("opus")
                 val desc = dynamic?.optJSONObject("desc")?.optString("text").orEmpty()
+                    .ifBlank { originalDynamic?.optJSONObject("desc")?.optString("text").orEmpty() }
                 val majorTitle = archive?.optString("title").orEmpty()
                     .ifBlank { article?.optString("title").orEmpty() }
                     .ifBlank { major?.optJSONObject("common")?.optString("title").orEmpty() }
@@ -220,13 +226,29 @@ object BilibiliMineRepository {
                 } }
                 val bvid = archive?.optString("bvid").orEmpty()
                 val aid = archive?.optLong("aid") ?: 0L
-                val drawCover = draw?.optJSONArray("items")?.optJSONObject(0)?.optString("src").orEmpty()
+                val drawItems = draw?.optJSONArray("items")
+                val drawCover = (0 until (drawItems?.length() ?: 0))
+                    .asSequence()
+                    .mapNotNull { index ->
+                        drawItems?.optJSONObject(index)?.let { image ->
+                            image.optString("src").ifBlank { image.optString("url") }
+                        }?.takeIf { it.isNotBlank() }
+                    }.firstOrNull().orEmpty()
                 val articleCover = article?.optJSONArray("covers")?.optString(0).orEmpty()
-                val opusCover = opus?.optJSONArray("pics")?.optJSONObject(0)?.optString("url").orEmpty()
+                val opusPics = opus?.optJSONArray("pics")
+                val opusCover = (0 until (opusPics?.length() ?: 0))
+                    .asSequence()
+                    .mapNotNull { index ->
+                        opusPics?.optJSONObject(index)?.let { image ->
+                            image.optString("url").ifBlank { image.optString("src") }
+                        }?.takeIf { it.isNotBlank() }
+                    }.firstOrNull().orEmpty()
                 val cover = archive?.optString("cover").orEmpty()
                     .ifBlank { drawCover }
                     .ifBlank { articleCover }
                     .ifBlank { opusCover }
+                    .ifBlank { original?.optJSONObject("modules")?.optJSONObject("module_dynamic")
+                        ?.optJSONObject("major")?.optJSONObject("archive")?.optString("cover").orEmpty() }
                 val userName = author?.optString("name").orEmpty()
                 add(MineEntry(
                     id = item.optString("id_str").ifBlank { "dynamic-$i-" + item.optString("type") },
@@ -626,7 +648,14 @@ object BilibiliMineRepository {
         MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private fun secureUrl(value: String): String = value.replace("http://", "https://")
+    private fun secureUrl(value: String): String {
+        val normalized = value.trim()
+        return when {
+            normalized.startsWith("//") -> "https:$normalized"
+            normalized.startsWith("http://", ignoreCase = true) -> normalized.replaceFirst("http://", "https://", ignoreCase = true)
+            else -> normalized
+        }
+    }
 
     private fun formatDuration(seconds: Long): String {
         if (seconds <= 0L) return ""
