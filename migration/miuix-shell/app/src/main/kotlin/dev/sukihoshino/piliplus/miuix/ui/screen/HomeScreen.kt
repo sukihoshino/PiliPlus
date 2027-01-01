@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -53,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -88,7 +89,9 @@ fun HomeScreen(
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
     var searchDialogVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    val uriHandler = LocalUriHandler.current
+    var searchResults by remember { mutableStateOf<List<HomeVideo>>(emptyList()) }
+    var searchLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     val gridState = rememberLazyGridState()
@@ -321,24 +324,68 @@ fun HomeScreen(
             onDismissRequest = { searchDialogVisible = false },
             title = { Text("搜索哔哩哔哩") },
             text = {
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)).padding(14.dp)) {
-                            if (searchQuery.isBlank()) Text("输入视频、番剧或 UP 主", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                            inner()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        decorationBox = { inner ->
+                            Box(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)).padding(14.dp)) {
+                                if (searchQuery.isBlank()) Text("输入视频关键词", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                inner()
+                            }
+                        },
+                    )
+                    if (searchLoading) {
+                        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                    }
+                    searchError?.let { Text(it, color = MiuixTheme.colorScheme.error, fontSize = 12.sp) }
+                    if (searchResults.isNotEmpty()) {
+                        LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(searchResults, key = { it.aid }) { result ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedVideo = result
+                                        searchDialogVisible = false
+                                    }.padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = result.cover,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(width = 104.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(result.title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 2)
+                                        Text(result.author, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                    }
+                                }
+                            }
                         }
-                    },
-                )
+                    } else if (!searchLoading && searchError == null) {
+                        Text("输入关键词后点击搜索", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !searchLoading, onClick = {
                     val query = searchQuery.trim()
                     if (query.isNotEmpty()) {
-                        uriHandler.openUri("https://search.bilibili.com/all?keyword=" + java.net.URLEncoder.encode(query, "UTF-8"))
-                        searchDialogVisible = false
+                        scope.launch {
+                            searchLoading = true
+                            searchError = null
+                            searchResults = emptyList()
+                            try {
+                                searchResults = BilibiliHomeRepository.searchVideos(query)
+                                if (searchResults.isEmpty()) searchError = "没有找到相关视频"
+                            } catch (failure: Exception) {
+                                searchError = failure.message ?: "搜索失败，请稍后重试"
+                            } finally {
+                                searchLoading = false
+                            }
+                        }
                     }
                 }) { Text("搜索") }
             },
