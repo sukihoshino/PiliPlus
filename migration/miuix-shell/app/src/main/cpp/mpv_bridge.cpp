@@ -4,6 +4,7 @@
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <sstream>
 #include <string>
