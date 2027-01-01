@@ -1,6 +1,8 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
 import android.widget.Toast
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,10 +40,20 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,15 +117,31 @@ fun MineScreen(
     var dynamicOffset by remember { mutableStateOf("") }
     var reloadKey by remember { mutableStateOf(0) }
     var selectedVideo by remember { mutableStateOf<HomeVideo?>(null) }
+    var selectedProfileMid by remember { mutableStateOf<Long?>(null) }
+    var profile by remember { mutableStateOf<dev.sukihoshino.piliplus.miuix.data.BiliProfile?>(null) }
+    var profileVideos by remember { mutableStateOf<List<MineEntry>>(emptyList()) }
+    var profilePage by remember { mutableIntStateOf(1) }
+    var profileHasMore by remember { mutableStateOf(false) }
+    var profileLoading by remember { mutableStateOf(false) }
+    var profileError by remember { mutableStateOf<String?>(null) }
+    val backProgress = remember { Animatable(0f) }
+    var backGestureActive by remember { mutableStateOf(false) }
+    var backSwipeDirection by remember { mutableStateOf(1f) }
 
     LaunchedEffect(Unit) {
         loggedUser = BilibiliLoginRepository.currentUser(context)
     }
 
-    BackHandler(enabled = activeSection != null || selectedVideo != null || showLogin) {
+    fun handleNestedBack() {
         when {
             showLogin -> showLogin = false
             selectedVideo != null -> selectedVideo = null
+            selectedProfileMid != null -> {
+                selectedProfileMid = null
+                profile = null
+                profileVideos = emptyList()
+                profilePage = 1
+            }
             folderId != null -> {
                 folderId = null
                 folderTitle = ""
@@ -127,6 +155,52 @@ fun MineScreen(
                 entries = emptyList()
                 page = 1
             }
+        }
+    }
+
+    val canHandleNestedBack = showLogin || selectedVideo != null ||
+        selectedProfileMid != null || folderId != null || activeSection != null
+
+    PredictiveBackHandler(enabled = canHandleNestedBack) { events ->
+        backGestureActive = true
+        try {
+            events.collect { event ->
+                backSwipeDirection = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                backProgress.snapTo(event.progress)
+            }
+            backProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 900f))
+            backGestureActive = false
+            handleNestedBack()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                backProgress.animateTo(
+                    0f,
+                    spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                )
+            }
+            throw cancelled
+        } finally {
+            backGestureActive = false
+            backProgress.snapTo(0f)
+        }
+    }
+
+    LaunchedEffect(selectedProfileMid, profilePage) {
+        val mid = selectedProfileMid ?: return@LaunchedEffect
+        profileLoading = true
+        profileError = null
+        try {
+            if (profilePage == 1) {
+                profile = BilibiliMineRepository.loadProfile(context, mid)
+                profileVideos = emptyList()
+            }
+            val result = BilibiliMineRepository.loadUserArchives(context, mid, profilePage)
+            profileVideos = if (profilePage == 1) result.items else profileVideos + result.items
+            profileHasMore = result.hasMore
+        } catch (failure: Exception) {
+            profileError = failure.message ?: "用户主页加载失败"
+        } finally {
+            profileLoading = false
         }
     }
 
@@ -205,6 +279,16 @@ fun MineScreen(
         reloadKey++
     }
 
+    fun openProfile(mid: Long) {
+        if (mid <= 0L) return
+        selectedProfileMid = mid
+        profile = null
+        profileVideos = emptyList()
+        profilePage = 1
+        profileHasMore = false
+        profileError = null
+    }
+
     fun openEntry(entry: MineEntry) {
         if (entry.isFolder && entry.folderId > 0L) {
             folderId = entry.folderId
@@ -227,12 +311,52 @@ fun MineScreen(
                 danmaku = "",
             )
         } else if (entry.isUser && entry.userMid > 0L) {
-            Toast.makeText(context, "用户 UID：${entry.userMid}", Toast.LENGTH_SHORT).show()
+            openProfile(entry.userMid)
         } else if (entry.localPath.isNotBlank()) {
             Toast.makeText(context, "本地缓存文件：${entry.localPath}", Toast.LENGTH_SHORT).show()
         }
     }
 
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
+        if (backGestureActive) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = (backProgress.value * 0.96f).coerceIn(0f, 0.96f) },
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("我的", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                    PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!loggedUser?.face.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = loggedUser?.face,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(loggedUser?.name ?: "点击登录", fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface)
+                                Text("账号与个人内容", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                val progress = if (backGestureActive) backProgress.value.coerceIn(0f, 1f) else 0f
+                translationX = widthPx * progress * backSwipeDirection
+                scaleX = 1f - 0.035f * progress
+                scaleY = 1f - 0.035f * progress
+            },
+        ) {
     if (showLogin) {
         LoginScreen(
             modifier = modifier,
@@ -254,6 +378,119 @@ fun MineScreen(
             onBack = { selectedVideo = null },
             modifier = modifier,
         )
+    } else if (selectedProfileMid != null) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PiliPlusUiTokens.PageHorizontalPadding,
+                top = 8.dp,
+                end = PiliPlusUiTokens.PageHorizontalPadding,
+                bottom = 116.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MineHeaderAction(Icons.Rounded.ArrowBack, "返回", ::handleNestedBack)
+                    Text(profile?.name ?: "用户主页", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    Text("UID ${selectedProfileMid}", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                }
+            }
+            item {
+                PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!profile?.face.isNullOrBlank()) {
+                            AsyncImage(
+                                model = profile?.face,
+                                contentDescription = "用户头像",
+                                modifier = Modifier.size(64.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.size(64.dp).clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(30.dp)) }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(profile?.name ?: if (profileLoading) "正在加载用户资料…" else "用户主页", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                            Text("LV.${profile?.level ?: 0} · UID ${profile?.mid ?: selectedProfileMid}", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                    }
+                    if (!profile?.sign.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(profile?.sign.orEmpty(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                }
+            }
+            item {
+                PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        MineStat("关注", profile?.following?.toString() ?: "--") {}
+                        MineStat("粉丝", profile?.followers?.toString() ?: "--") {}
+                        MineStat("投稿", profile?.archiveCount?.toString() ?: "--") {}
+                        MineStat("获赞", profile?.likes?.toString() ?: "--") {}
+                    }
+                }
+            }
+            if (profileError != null) {
+                item { Text(profileError ?: "用户主页加载失败", color = MiuixTheme.colorScheme.primary, fontSize = 12.sp) }
+            }
+            item {
+                Text("投稿视频", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+            }
+            if (profileVideos.isEmpty() && profileLoading) {
+                item { androidx.compose.material3.CircularProgressIndicator() }
+            }
+            items(profileVideos, key = { it.id }) { entry ->
+                PiliPlusCard(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        selectedVideo = HomeVideo(
+                            aid = entry.aid,
+                            bvid = entry.bvid,
+                            cid = entry.cid,
+                            title = entry.title,
+                            cover = entry.cover,
+                            author = profile?.name.orEmpty(),
+                            authorId = selectedProfileMid ?: 0L,
+                            durationSeconds = 0,
+                            views = entry.subtitle.substringBefore(" · "),
+                            danmaku = "",
+                        )
+                    },
+                    contentPadding = 12.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AsyncImage(
+                            model = entry.cover,
+                            contentDescription = null,
+                            modifier = Modifier.size(width = 112.dp, height = 70.dp).clip(RoundedCornerShape(9.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(entry.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(entry.subtitle, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                    }
+                }
+            }
+            if (profileHasMore) {
+                item {
+                    PiliPlusCard(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !profileLoading) { profilePage++ },
+                        contentPadding = 13.dp,
+                    ) {
+                        Text(if (profileLoading) "加载中…" else "加载更多", modifier = Modifier.align(Alignment.CenterHorizontally), color = MiuixTheme.colorScheme.primary, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
     } else if (activeSection != null) {
         val title = if (folderId != null) folderTitle else activeSection!!.title
         LazyColumn(
@@ -445,7 +682,10 @@ fun MineScreen(
             item {
                 PiliPlusCard(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { showLogin = true },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val mid = loggedUser?.mid?.toLongOrNull()
+                            if (mid != null && mid > 0L) openProfile(mid) else showLogin = true
+                        },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -538,6 +778,8 @@ fun MineScreen(
                     }
                 }
             }
+        }
+    }
         }
     }
 }

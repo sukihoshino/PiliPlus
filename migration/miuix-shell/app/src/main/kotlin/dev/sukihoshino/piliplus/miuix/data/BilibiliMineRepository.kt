@@ -47,6 +47,19 @@ data class MinePageResult(
     val nextOffset: String = "",
 )
 
+data class BiliProfile(
+    val mid: Long,
+    val name: String,
+    val face: String,
+    val sign: String,
+    val level: Int,
+    val following: Long,
+    val followers: Long,
+    val archiveCount: Long,
+    val articleCount: Long,
+    val likes: Long,
+)
+
 object BilibiliMineRepository {
     private const val PREFS = "bilibili_login"
     private const val USER_AGENT =
@@ -205,6 +218,73 @@ object BilibiliMineRepository {
         val nextOffset = data.optString("offset")
         return MinePageResult(items, nextOffset.isNotBlank() && items.isNotEmpty(), nextOffset = nextOffset)
     }
+
+    suspend fun loadProfile(context: Context, mid: Long): BiliProfile = withContext(Dispatchers.IO) {
+        require(mid > 0L) { "用户 UID 无效" }
+        val data = getData(
+            "https://api.bilibili.com/x/web-interface/card",
+            mapOf("mid" to mid.toString(), "photo" to "true"),
+            storedCookie(context),
+        )
+        val card = data.optJSONObject("card") ?: error("用户主页未返回账号资料")
+        val level = card.optJSONObject("level_info")?.optInt("current_level") ?: 0
+        BiliProfile(
+            mid = card.optLong("mid", mid),
+            name = card.optString("name").ifBlank { "Bilibili 用户" },
+            face = secureUrl(card.optString("face")),
+            sign = card.optString("sign"),
+            level = level,
+            following = data.optLong("following", 0L),
+            followers = data.optLong("follower", 0L),
+            archiveCount = data.optLong("archive_count", 0L),
+            articleCount = data.optLong("article_count", 0L),
+            likes = data.optLong("like_num", 0L),
+        )
+    }
+
+    suspend fun loadUserArchives(context: Context, mid: Long, page: Int): MinePageResult =
+        withContext(Dispatchers.IO) {
+            require(mid > 0L) { "用户 UID 无效" }
+            val cookie = storedCookie(context)
+            val params = linkedMapOf(
+                "mid" to mid.toString(),
+                "ps" to "30",
+                "tid" to "0",
+                "pn" to page.toString(),
+                "keyword" to "",
+                "order" to "pubdate",
+                "platform" to "web",
+                "web_location" to "1550101",
+                "order_avoided" to "true",
+            )
+            val query = signedQuery(params, cookie)
+            val data = getData(
+                "https://api.bilibili.com/x/space/wbi/arc/search?$query",
+                emptyMap(),
+                cookie,
+            )
+            val list = data.optJSONObject("list") ?: JSONObject()
+            val vlist = list.optJSONArray("vlist") ?: JSONArray()
+            val entries = buildList {
+                for (i in 0 until vlist.length()) {
+                    val item = vlist.optJSONObject(i) ?: continue
+                    val aid = item.optLong("aid")
+                    val bvid = item.optString("bvid")
+                    if (aid <= 0L || bvid.isBlank()) continue
+                    add(MineEntry(
+                        id = "archive-$aid",
+                        title = item.optString("title").ifBlank { "未命名视频" },
+                        cover = secureUrl(item.optString("pic")),
+                        subtitle = compactCount(item.optLong("play")) + " 播放 · " +
+                            compactCount(item.optLong("video_review")) + " 弹幕",
+                        aid = aid,
+                        bvid = bvid,
+                    ))
+                }
+            }
+            val total = data.optJSONObject("page")?.optLong("count") ?: 0L
+            MinePageResult(entries, page * 30L < total && entries.isNotEmpty())
+        }
 
     private suspend fun loadFavoriteFolders(context: Context, mid: Long, page: Int): MinePageResult {
         require(mid > 0L) { "无法读取账号 UID，请重新登录" }

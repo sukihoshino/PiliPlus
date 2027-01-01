@@ -8,6 +8,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.security.SecureRandom
+import android.util.Base64
+
+data class PlaybackPage(val cid: Long, val page: Int, val part: String, val durationSeconds: Int)
 
 data class PlaybackSource(
     val url: String,
@@ -52,10 +56,18 @@ object BilibiliPlaybackRepository {
                 "bvid" to bvid,
                 "cid" to resolvedCid.toString(),
                 "qn" to requestedQuality.toString(),
-                // Ask for all formats; prefer progressive durl when Bilibili provides it.
+                // Preserve request flags used by PiliPlus' web playback flow.
                 "fnval" to "4048",
                 "fnver" to "0",
                 "fourk" to if (requestedQuality >= 80) "1" else "0",
+                "gaia_source" to "pre-load",
+                "isGaiaAvoided" to "true",
+                "web_location" to "1315873",
+                "voice_balance" to "0",
+                "dm_img_list" to "[]",
+                "dm_img_str" to randomBase64(16, 64),
+                "dm_cover_img_str" to randomBase64(32, 128),
+                "dm_img_inter" to """{"ds":[],"wh":[0,0,0],"of":[0,0,0]}""",
             ).filterValues { it.isNotBlank() }.toMutableMap()
             params["wts"] = (System.currentTimeMillis() / 1000L).toString()
             val query = params.toSortedMap().entries.joinToString("&") { (key, value) ->
@@ -149,6 +161,83 @@ object BilibiliPlaybackRepository {
                 audioQualities = audioQualities,
             )
         }
+
+    suspend fun loadPages(context: Context, aid: Long, bvid: String): List<PlaybackPage> =
+        withContext(Dispatchers.IO) {
+            require(aid > 0L || bvid.isNotBlank()) { "视频标识无效" }
+            val idQuery = if (bvid.isNotBlank()) "bvid=${encode(bvid)}" else "aid=$aid"
+            val response = requestJson("https://api.bilibili.com/x/web-interface/view?$idQuery")
+            if (response.optInt("code", -1) != 0) {
+                error(response.optString("message").ifBlank { "无法读取视频分 P 信息" })
+            }
+            val pages = response.optJSONObject("data")?.optJSONArray("pages") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until pages.length()) {
+                    val item = pages.optJSONObject(i) ?: continue
+                    val cid = item.optLong("cid")
+                    if (cid > 0L) add(
+                        PlaybackPage(
+                            cid = cid,
+                            page = item.optInt("page", i + 1),
+                            part = item.optString("part").ifBlank { "第 ${i + 1} P" },
+                            durationSeconds = item.optInt("duration"),
+                        )
+                    )
+                }
+            }
+        }
+
+    suspend fun reportProgress(
+        context: Context,
+        aid: Long,
+        bvid: String,
+        cid: Long,
+        progressSeconds: Long,
+    ) = withContext(Dispatchers.IO) {
+        val cookie = context.getSharedPreferences("bilibili_login", Context.MODE_PRIVATE)
+            .getString("cookie", "").orEmpty()
+        if (cookie.isBlank() || cid <= 0L || bvid.isBlank()) return@withContext
+        val csrf = Regex("(?:^|;\\s*)bili_jct=([^;]+)").find(cookie)?.groupValues?.get(1).orEmpty()
+        if (csrf.isBlank()) return@withContext
+        val params = linkedMapOf(
+            "bvid" to bvid,
+            "cid" to cid.toString(),
+            "played_time" to progressSeconds.toString(),
+            "type" to "3",
+            "csrf" to csrf,
+        )
+        val body = params.entries.joinToString("&") { (key, value) -> "${encode(key)}=${encode(value)}" }
+        val connection = (URL("https://api.bilibili.com/x/click-interface/web/heartbeat").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            doOutput = true
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Referer", "https://www.bilibili.com/video/$bvid")
+            setRequestProperty("Cookie", cookie)
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) error("播放进度上报 HTTP $status")
+            val root = JSONObject(response)
+            if (root.optInt("code", -1) != 0) {
+                error(root.optString("message").ifBlank { "播放进度上报失败" })
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun randomBase64(minBytes: Int, maxBytes: Int): String {
+        val count = minBytes + SecureRandom().nextInt((maxBytes - minBytes + 1).coerceAtLeast(1))
+        val bytes = ByteArray(count)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
 
     private fun resolveCid(aid: Long, bvid: String): Long {
         val idQuery = if (bvid.isNotBlank()) "bvid=${encode(bvid)}" else "aid=$aid"

@@ -1,5 +1,11 @@
 package dev.sukihoshino.piliplus.miuix.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +86,11 @@ fun HomeScreen(
     val gridState = rememberLazyGridState()
     var pullDistance by remember { mutableStateOf(0f) }
     var refreshTriggered by remember { mutableStateOf(false) }
+    var searchBarVisible by remember { mutableStateOf(true) }
+    val searchBarContentHeight by animateDpAsState(
+        targetValue = if (searchBarVisible && selectedVideo == null) 64.dp else 8.dp,
+        label = "home-search-bar-space",
+    )
 
     suspend fun loadFeed(index: Int) {
         if (loading) return
@@ -113,6 +124,27 @@ fun HomeScreen(
             refreshing = false
             pullDistance = 0f
             refreshTriggered = false
+        }
+    }
+    val searchBarConnection = remember(gridState, searchBarVisible) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && selectedVideo == null) {
+                    val hasScrolled = gridState.firstVisibleItemIndex > 0 ||
+                        gridState.firstVisibleItemScrollOffset > 0
+                    if (hasScrolled) {
+                        if (consumed.y < -3f) searchBarVisible = false
+                        else if (consumed.y > 3f) searchBarVisible = true
+                    } else if (consumed.y > 3f) {
+                        searchBarVisible = true
+                    }
+                }
+                return Offset.Zero
+            }
         }
     }
     val pullRefreshConnection = remember(loading, videos.isEmpty()) {
@@ -182,17 +214,17 @@ fun HomeScreen(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .nestedScroll(pullRefreshConnection),
+            .nestedScroll(pullRefreshConnection)
+            .nestedScroll(searchBarConnection),
         contentPadding = PaddingValues(
             start = PiliPlusUiTokens.PageHorizontalPadding,
-            top = PiliPlusUiTokens.PageVerticalPadding,
+            top = searchBarContentHeight,
             end = PiliPlusUiTokens.PageHorizontalPadding,
             bottom = 112.dp,
         ),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { HomeHeader(onOpenMine = onOpenMine) }
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             HomeFeedTabs(
                 selected = selectedFeed,
@@ -268,6 +300,14 @@ fun HomeScreen(
                 )
             }
         }
+    }
+    AnimatedVisibility(
+        visible = searchBarVisible && selectedVideo == null,
+        modifier = Modifier.align(Alignment.TopCenter),
+        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+    ) {
+        HomeHeader(onOpenMine = onOpenMine)
     }
     }
     }

@@ -56,6 +56,9 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import dev.sukihoshino.piliplus.miuix.data.BilibiliPlaybackRepository
 import dev.sukihoshino.piliplus.miuix.data.HomeVideo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @Composable
@@ -75,6 +78,9 @@ fun VideoPlayerScreen(
     var audioBackupIndex by remember(video.aid, video.bvid) { mutableStateOf(0) }
     var activeVideoUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
     var activeAudioUrl by remember(video.aid, video.bvid) { mutableStateOf<String?>(null) }
+    var selectedCid by remember(video.aid, video.bvid) { mutableStateOf(video.cid) }
+    var videoPages by remember(video.aid, video.bvid) { mutableStateOf<List<dev.sukihoshino.piliplus.miuix.data.PlaybackPage>>(emptyList()) }
+    var pageMenu by remember { mutableStateOf(false) }
     var selectedQuality by remember(video.aid, video.bvid) { mutableStateOf(80) }
     var selectedAudioQuality by remember(video.aid, video.bvid) { mutableStateOf(30232) }
     var qualityOptions by remember(video.aid, video.bvid) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
@@ -150,6 +156,16 @@ fun VideoPlayerScreen(
 
     DisposableEffect(exoPlayer, selectedQuality, selectedAudioQuality) {
         val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    playerScope.launch {
+                        runCatching {
+                            BilibiliPlaybackRepository.reportProgress(context, video.aid, video.bvid, selectedCid, -1L)
+                        }
+                    }
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 val httpError = generateSequence(error as Throwable?) { it.cause }
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
@@ -177,7 +193,7 @@ fun VideoPlayerScreen(
                                 context,
                                 video.aid,
                                 video.bvid,
-                                video.cid,
+                                selectedCid,
                                 retryQuality,
                                 selectedAudioQuality,
                             )
@@ -250,7 +266,40 @@ fun VideoPlayerScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality, decoderMode) {
+    LaunchedEffect(video.aid, video.bvid) {
+        videoPages = runCatching {
+            BilibiliPlaybackRepository.loadPages(context, video.aid, video.bvid)
+        }.getOrDefault(emptyList())
+    }
+
+    LaunchedEffect(exoPlayer, video.aid, video.bvid, selectedCid) {
+        var lastReportedSecond = 0L
+        try {
+            while (true) {
+                delay(5_000)
+                if (exoPlayer.isPlaying) {
+                    val seconds = exoPlayer.currentPosition / 1000L
+                    if (seconds > 0L && seconds - lastReportedSecond >= 5L) {
+                        runCatching {
+                            BilibiliPlaybackRepository.reportProgress(context, video.aid, video.bvid, selectedCid, seconds)
+                        }
+                        lastReportedSecond = seconds
+                    }
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                val seconds = exoPlayer.currentPosition / 1000L
+                if (seconds > 0L) {
+                    runCatching {
+                        BilibiliPlaybackRepository.reportProgress(context, video.aid, video.bvid, selectedCid, seconds)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(video.aid, video.bvid, selectedCid, selectedQuality, selectedAudioQuality, decoderMode) {
         loading = true
         error = null
         playbackError = null
@@ -263,7 +312,7 @@ fun VideoPlayerScreen(
         refreshAttempts = 0
         sourceUrl = null
         try {
-            val source = BilibiliPlaybackRepository.loadSource(context, video.aid, video.bvid, video.cid, selectedQuality, selectedAudioQuality)
+            val source = BilibiliPlaybackRepository.loadSource(context, video.aid, video.bvid, selectedCid, selectedQuality, selectedAudioQuality)
             qualityOptions = source.videoQualities
             audioOptions = source.audioQualities
             selectedQuality = source.quality
@@ -361,6 +410,28 @@ fun VideoPlayerScreen(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box {
+                TextButton(onClick = { pageMenu = true }) {
+                    val currentPage = videoPages.firstOrNull { it.cid == selectedCid }
+                    Text("分P：${currentPage?.page ?: 1}/${videoPages.size.coerceAtLeast(1)}")
+                }
+                DropdownMenu(expanded = pageMenu, onDismissRequest = { pageMenu = false }) {
+                    videoPages.forEach { page ->
+                        DropdownMenuItem(
+                            text = { Text("P${page.page} · ${page.part}") },
+                            onClick = {
+                                pageMenu = false
+                                if (selectedCid != page.cid) {
+                                    selectedCid = page.cid
+                                    refreshAttempts = 0
+                                    backupIndex = 0
+                                    audioBackupIndex = 0
+                                }
+                            },
+                        )
+                    }
+                }
+            }
             Box {
                 TextButton(onClick = { qualityMenu = true }) {
                     Text("画质：" + (qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: "${selectedQuality}P"))
