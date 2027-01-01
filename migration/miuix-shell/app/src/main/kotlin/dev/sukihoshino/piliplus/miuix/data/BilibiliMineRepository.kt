@@ -281,6 +281,11 @@ object BilibiliMineRepository {
             storedCookie(context),
         )
         val card = data.optJSONObject("card") ?: error("用户主页未返回账号资料")
+        val relation = getData(
+            "https://api.bilibili.com/x/relation/stat",
+            mapOf("vmid" to mid.toString()),
+            storedCookie(context),
+        )
         val level = card.optJSONObject("level_info")?.optInt("current_level") ?: 0
         BiliProfile(
             mid = card.optLong("mid", mid),
@@ -288,8 +293,8 @@ object BilibiliMineRepository {
             face = secureUrl(card.optString("face")),
             sign = card.optString("sign"),
             level = level,
-            following = data.optLong("following", 0L),
-            followers = data.optLong("follower", 0L),
+            following = relation.optLong("following", 0L),
+            followers = relation.optLong("follower", 0L),
             archiveCount = data.optLong("archive_count", 0L),
             articleCount = data.optLong("article_count", 0L),
             likes = data.optLong("like_num", 0L),
