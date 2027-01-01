@@ -117,6 +117,7 @@ fun MpvVideoPlayerScreen(
             throw cancelled
         } catch (failure: Exception) {
             errorMessage = failure.message ?: "MPV 播放地址加载失败"
+            onFallback()
         } finally {
             loading = false
         }
@@ -152,6 +153,7 @@ fun MpvVideoPlayerScreen(
                     }
                 } else {
                     errorMessage = "MPV 播放失败：" + mpvFailure
+                    onFallback()
                 }
             }
             if (!isPaused && positionSeconds > 0.0 &&
@@ -195,7 +197,10 @@ fun MpvVideoPlayerScreen(
                                 surfaceTexture.setDefaultBufferSize(width.coerceAtLeast(1), height.coerceAtLeast(1))
                                 outputSurface = Surface(surfaceTexture)
                                 runCatching { player.attachSurface(outputSurface!!, width, height) }
-                                    .onFailure { errorMessage = it.message ?: "MPV Surface 连接失败" }
+                                    .onFailure {
+                                        errorMessage = it.message ?: "MPV Surface 连接失败"
+                                        onFallback()
+                                    }
                             }
                             override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
                                 surfaceTexture.setDefaultBufferSize(width.coerceAtLeast(1), height.coerceAtLeast(1))
