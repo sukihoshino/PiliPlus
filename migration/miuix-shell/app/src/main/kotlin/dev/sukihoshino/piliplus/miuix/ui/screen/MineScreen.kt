@@ -306,6 +306,9 @@ fun MineScreen(
 
     fun openProfile(mid: Long) {
         if (mid <= 0L) return
+        profileRelationSection = null
+        profileRelationEntries = emptyList()
+        profileRelationPage = 1
         selectedProfileMid = mid
         profile = null
         profileVideos = emptyList()
