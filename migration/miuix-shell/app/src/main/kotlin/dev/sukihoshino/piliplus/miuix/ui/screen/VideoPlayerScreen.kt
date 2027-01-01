@@ -240,10 +240,9 @@ fun VideoPlayerScreen(
                 }
 
                 playbackError = buildString {
-                        append("播放失败：").append(error.errorCodeName)
-                        if (code != null) append("（HTTP ").append(code).append("）")
-                        append("。").append(error.message ?: "媒体流错误")
-                    }
+                    append("播放失败：").append(error.errorCodeName)
+                    if (code != null) append("（HTTP ").append(code).append("）")
+                    append("。").append(error.message ?: "媒体流错误")
                 }
             }
         }
