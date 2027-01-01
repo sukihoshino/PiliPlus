@@ -58,7 +58,7 @@ fun MpvVideoPlayerScreen(
     val player = remember(video.aid, video.bvid) { runCatching { MpvPlayer() }.onFailure { Log.e("PiliPlus-MPV", "MPV 初始化失败 aid=${video.aid} bvid=${video.bvid}", it) }.getOrNull() }
     if (player == null) {
         Box(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = Color.White)
+            Text("MPV 原生播放器初始化失败，请查看 Logcat 中的 PiliPlus-MPV 日志", color = Color.White)
         }
         return
     }
