@@ -367,7 +367,7 @@ private fun SearchPage(
     onSelectVideo: (HomeVideo) -> Unit,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().background(MiuixTheme.colorScheme.background).padding(horizontal = 16.dp),
+        modifier = modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
