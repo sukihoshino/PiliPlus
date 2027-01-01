@@ -17,11 +17,13 @@
 namespace {
 constexpr int MPV_FORMAT_INT64 = 4;
 constexpr int MPV_FORMAT_DOUBLE = 5;
+constexpr int MPV_EVENT_LOG_MESSAGE = 2;
 constexpr int MPV_EVENT_END_FILE = 7;
 constexpr int MPV_EVENT_FILE_LOADED = 8;
 constexpr int MPV_END_FILE_REASON_ERROR = 4;
 struct MpvEvent { int event_id; int error; uint64_t reply_userdata; void* data; };
 struct MpvEventEndFile { int reason; int error; int64_t playlist_entry_id; int64_t playlist_insert_id; };
+struct MpvEventLogMessage { const char* prefix; const char* level; const char* text; int log_level; };
 struct MpvApi {
     void* library = nullptr;
     void* (*create)() = nullptr;
@@ -34,6 +36,7 @@ struct MpvApi {
     char* (*get_property_string)(void*, const char*) = nullptr;
     void (*free_memory)(void*) = nullptr;
     MpvEvent* (*wait_event)(void*, double) = nullptr;
+    int (*request_log_messages)(void*, const char*) = nullptr;
     const char* (*error_string)(int) = nullptr;
     void (*terminate_destroy)(void*) = nullptr;
 };
@@ -61,6 +64,7 @@ bool ensure_api() {
         load_symbol(g_api.get_property_string, "mpv_get_property_string") &&
         load_symbol(g_api.free_memory, "mpv_free") &&
         load_symbol(g_api.wait_event, "mpv_wait_event") &&
+        load_symbol(g_api.request_log_messages, "mpv_request_log_messages") &&
         load_symbol(g_api.error_string, "mpv_error_string") &&
         load_symbol(g_api.terminate_destroy, "mpv_terminate_destroy");
 }
@@ -106,6 +110,7 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeCreate(JNIEnv*,
         {"sub-auto", "fuzzy"}, {"sub-use-margins", "no"}, {"sub-font-provider", "none"},
         {"sub-scale-with-window", "yes"}, {"hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1"},
         {"osd-level", "0"}, {"input-default-bindings", "no"}, {"input-vo-keyboard", "no"},
+        {"msg-level", "all=debug"}, {"network-timeout", "20"},
     };
     for (const auto& option : options) {
         const int result = g_api.set_option_string(player->context, option.first, option.second);
@@ -119,6 +124,9 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativeCreate(JNIEnv*,
         delete player;
         return 0;
     }
+    const int logResult = g_api.request_log_messages(player->context, "debug");
+    if (logResult < 0) LOGE("mpv_request_log_messages failed: %d", logResult);
+    else LOGI("libmpv debug logging enabled");
     return static_cast<jlong>(reinterpret_cast<intptr_t>(player));
 }
 
@@ -239,6 +247,11 @@ Java_dev_sukihoshino_piliplus_miuix_player_MpvNativeBridge_nativePollError(JNIEn
             } else {
                 LOGI("mpv external audio track added successfully");
             }
+        }
+        if (event->event_id == MPV_EVENT_LOG_MESSAGE && event->data != nullptr) {
+            auto* log = static_cast<MpvEventLogMessage*>(event->data);
+            LOGI("libmpv[%s][%s] %s", log->prefix == nullptr ? "unknown" : log->prefix, log->level == nullptr ? "unknown" : log->level, log->text == nullptr ? "" : log->text);
+            continue;
         }
         if (event->event_id != 0) LOGI("libmpv event: id=%d error=%d", event->event_id, event->error);
         if (event->event_id == MPV_EVENT_END_FILE && event->data != nullptr) {
