@@ -1,6 +1,7 @@
 package dev.sukihoshino.piliplus.miuix.player
 
 import android.view.Surface
+import android.util.Log
 import androidx.annotation.Keep
 
 @Keep
@@ -28,13 +29,16 @@ class MpvPlayer {
 
     fun open(videoUrl: String, audioUrl: String?, headers: Map<String, String>) {
         check(handle != 0L)
+        val videoHost = runCatching { java.net.URL(videoUrl).host }.getOrDefault("unknown")
+        val audioHost = audioUrl?.takeIf { it.isNotBlank() }?.let { runCatching { java.net.URL(it).host }.getOrDefault("unknown") } ?: "none"
+        Log.i("PiliPlus-MPV", "nativeOpen start videoHost=$videoHost audioHost=$audioHost headerNames=${headers.keys.joinToString()}")
         // mpv's http-header-fields uses "Name: value" entries separated by commas.
         val headerString = headers.entries.joinToString(",") {
             it.key.replace(",", "").trim() + ": " + it.value.replace(",", "").trim()
         }
-        check(MpvNativeBridge.nativeOpen(handle, videoUrl, audioUrl.orEmpty(), headerString)) {
-            "MPV 无法打开该视频地址"
-        }
+        val opened = MpvNativeBridge.nativeOpen(handle, videoUrl, audioUrl.orEmpty(), headerString)
+        if (!opened) Log.e("PiliPlus-MPV", "nativeOpen returned false videoHost=$videoHost audioHost=$audioHost")
+        check(opened) { "MPV 无法打开该视频地址" }
     }
 
     fun setPaused(paused: Boolean) = setProperty("pause", if (paused) "yes" else "no")
@@ -57,7 +61,9 @@ class MpvPlayer {
 
     fun pollError(): String? {
         if (handle == 0L) return null
-        return MpvNativeBridge.nativePollError(handle)?.takeIf { it.isNotBlank() }
+        return MpvNativeBridge.nativePollError(handle)?.takeIf { it.isNotBlank() }?.also {
+            Log.e("PiliPlus-MPV", "libmpv event error: $it")
+        }
     }
 
     fun release() {
