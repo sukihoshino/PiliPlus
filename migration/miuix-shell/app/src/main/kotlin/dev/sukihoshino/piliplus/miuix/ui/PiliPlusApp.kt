@@ -367,33 +367,47 @@ private fun MiuixPageContent(
     onSelectTab: (AppTab) -> Unit,
     backdrop: Backdrop,
 ) {
-    when {
-        showSettings -> SettingsScreen(
-            uiMode = AppUiMode.Miuix,
-            onUiModeChange = onUiModeChange,
-            onCategoryDetailChanged = onSettingsDetailChanged,
-            onBackGestureProgress = onBackGestureProgress,
-            onOverlayVisibilityChanged = onOverlayVisibilityChanged,
-            modifier = modifier,
-        )
-        selectedTab == AppTab.Home -> HomeScreen(
-            modifier = modifier,
-            scrollBehavior = scrollBehavior,
-            onPlayerVisibilityChanged = onPlayerVisibilityChanged,
-            onOpenMine = { onSelectTab(AppTab.Profile) },
-        )
-        selectedTab == AppTab.Profile -> MineScreen(
-            modifier = modifier,
+    // Keep the personal center composed while other bottom tabs are displayed.
+    // This preserves account/profile/count state and prevents re-fetching on return.
+    Box(modifier = modifier.fillMaxSize()) {
+        MineScreen(
+            modifier = Modifier.fillMaxSize(),
             onOpenSettings = onOpenSettings,
             onPlayerVisibilityChanged = onPlayerVisibilityChanged,
             backdrop = backdrop,
+            isActive = selectedTab == AppTab.Profile && !showSettings,
         )
-        else -> PlaceholderScreen(
-            title = selectedTab.title,
-            description = selectedTab.description,
-            modifier = modifier,
-            scrollBehavior = scrollBehavior,
-        )
+
+        if (showSettings || selectedTab != AppTab.Profile) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MiuixTheme.colorScheme.surface),
+            ) {
+                when {
+                    showSettings -> SettingsScreen(
+                        uiMode = AppUiMode.Miuix,
+                        onUiModeChange = onUiModeChange,
+                        onCategoryDetailChanged = onSettingsDetailChanged,
+                        onBackGestureProgress = onBackGestureProgress,
+                        onOverlayVisibilityChanged = onOverlayVisibilityChanged,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    selectedTab == AppTab.Home -> HomeScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        scrollBehavior = scrollBehavior,
+                        onPlayerVisibilityChanged = onPlayerVisibilityChanged,
+                        onOpenMine = { onSelectTab(AppTab.Profile) },
+                    )
+                    else -> PlaceholderScreen(
+                        title = selectedTab.title,
+                        description = selectedTab.description,
+                        modifier = Modifier.fillMaxSize(),
+                        scrollBehavior = scrollBehavior,
+                    )
+                }
+            }
+        }
     }
 }
 
