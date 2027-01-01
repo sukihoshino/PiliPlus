@@ -103,7 +103,7 @@ object BilibiliHomeRepository {
 
 
 
-    suspend fun searchVideos(keyword: String, page: Int = 1): List<HomeVideo> = withContext(Dispatchers.IO) {
+    suspend fun searchVideos(keyword: String, cookie: String = "", page: Int = 1): List<HomeVideo> = withContext(Dispatchers.IO) {
         require(keyword.isNotBlank()) { "请输入搜索关键词" }
         val headers = mapOf(
             "User-Agent" to "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
@@ -116,6 +116,7 @@ object BilibiliHomeRepository {
                 connectTimeout = 12_000
                 readTimeout = 18_000
                 headers.forEach { (key, value) -> setRequestProperty(key, value) }
+                if (cookie.isNotBlank()) setRequestProperty("Cookie", cookie)
             }
             try {
                 val status = connection.responseCode
